@@ -8,7 +8,8 @@ import type {
   SusiSimRow,
   UnivExtraPayload,
 } from '../types';
-import { JUDGMENT_STYLES, UNIV_THEMES } from '../lib/simulatorEngine';
+import { JUDGMENT_STYLES } from '../lib/simulatorEngine';
+import { UnivLogo } from './UnivLogo';
 
 export type SelectedDetailTarget =
   | {
@@ -67,11 +68,6 @@ export const DeptDetailSheet: React.FC<DeptDetailSheetProps> = ({
 
   if (!target) return null;
 
-  const theme = UNIV_THEMES[target.univ] ?? {
-    badgeBg: 'bg-[#F2F1F7]',
-    badgeText: 'text-[#1F1B2C]',
-    accent: '#7D6BB8',
-  };
   const jStyle = target.judgment ? JUDGMENT_STYLES[target.judgment] : null;
 
   const matchedSusiRows =
@@ -304,25 +300,25 @@ export const DeptDetailSheet: React.FC<DeptDetailSheetProps> = ({
 
         {/* Header */}
         <div className="flex items-start justify-between gap-3">
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span
-                className={`rounded-lg px-2.5 py-0.5 text-xs font-extrabold ${theme.badgeBg} ${theme.badgeText}`}
-              >
-                {target.univ}
-              </span>
-              <span className="rounded-lg bg-[#F6F5FA] px-2 py-0.5 text-xs font-semibold text-[#5F5A70]">
-                {target.mode === 'susi' ? `수시 · ${target.typeLabel}` : `정시 · ${target.gun}군`}
-              </span>
-              <span className="rounded-lg bg-[#F6F5FA] px-2 py-0.5 text-xs font-medium text-[#686378]">
-                {target.track}
-              </span>
-              {jStyle && target.judgment && (
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-extrabold ring-1 ${jStyle.bg} ${jStyle.text} ${jStyle.ring}`}
-                >
-                  <span className={`h-1.5 w-1.5 rounded-full ${jStyle.dot}`} />
-                  {jStyle.shortLabel}
+          <div className="flex items-start gap-3">
+            <UnivLogo univ={target.univ} size="lg" className="mt-0.5" />
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-sm font-extrabold tracking-tight text-[#1F1B2C]">
+                  {target.univ}
+                </span>
+                <span className="rounded-lg bg-[#F6F5FA] px-2 py-0.5 text-xs font-semibold text-[#5F5A70]">
+                  {target.mode === 'susi' ? `수시 · ${target.typeLabel}` : `정시 · ${target.gun}군`}
+                </span>
+                <span className="rounded-lg bg-[#F6F5FA] px-2 py-0.5 text-xs font-medium text-[#686378]">
+                  {target.track}
+                </span>
+                {jStyle && target.judgment && (
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-extrabold ring-1 ${jStyle.bg} ${jStyle.text} ${jStyle.ring}`}
+                  >
+                    <span className={`h-1.5 w-1.5 rounded-full ${jStyle.dot}`} />
+                    {jStyle.shortLabel}
                 </span>
               )}
             </div>
@@ -330,6 +326,7 @@ export const DeptDetailSheet: React.FC<DeptDetailSheetProps> = ({
               {target.stdDept}
             </h3>
             <p className="text-xs font-medium text-[#7A748A]">{target.adm}</p>
+            </div>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">

@@ -6,11 +6,9 @@ import {
   SlidersHorizontal,
   Compass,
   BookOpenCheck,
-  Download,
   CheckCircle2,
   AlertCircle,
 } from 'lucide-react';
-import { EXCEL_DOWNLOAD_FILENAME, EXCEL_DOWNLOAD_URL } from '../lib/simulatorEngine';
 
 interface IntroOnboardingProps {
   loading: boolean;
@@ -287,10 +285,12 @@ export const IntroOnboarding: React.FC<IntroOnboardingProps> = ({
                   </li>
                 </ul>
 
-                <div className="flex items-center justify-between rounded-2xl bg-[#F6F5FA] px-3.5 py-2.5 ring-1 ring-[#E6E4EE]">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-[#494459]">
+                <div className="rounded-2xl bg-[#F6F5FA] px-3.5 py-2.5 ring-1 ring-[#E6E4EE]">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[#494459] leading-relaxed">
                     <AlertCircle className="h-4 w-4 text-[#5F5A70] shrink-0" />
-                    상단 <strong className="text-[#1F1B2C]">[사용법 ?]</strong> 버튼으로 언제든 다시 볼 수 있어요
+                    <span>
+                      상단 <strong className="whitespace-nowrap text-[#1F1B2C]">[사용법 ?]</strong> 버튼으로 언제든 다시 볼 수 있어요
+                    </span>
                   </div>
                 </div>
               </div>
@@ -332,14 +332,13 @@ export const IntroOnboarding: React.FC<IntroOnboardingProps> = ({
                   <ChevronRight className="h-4 w-4" />
                 </button>
               ) : (
-                <a
-                  href={EXCEL_DOWNLOAD_URL}
-                  download={EXCEL_DOWNLOAD_FILENAME}
-                  className="inline-flex items-center gap-1 rounded-xl bg-[#F3F2F7] px-2.5 py-1.5 text-xs font-bold text-[#1F1B2C] ring-1 ring-[#E4E2EC] transition hover:bg-[#EAE8F2]"
+                <span
+                  aria-hidden="true"
+                  className="invisible inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold"
                 >
-                  <Download className="h-3.5 w-3.5" />
-                  엑셀받기
-                </a>
+                  다음
+                  <ChevronRight className="h-4 w-4" />
+                </span>
               )}
             </div>
           </div>

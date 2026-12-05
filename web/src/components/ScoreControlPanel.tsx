@@ -146,11 +146,11 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ profile, o
     <>
       <section className="glass-card rounded-[24px] p-4 ring-1 ring-[#E6E4EE]">
         {/* Compact Header Row */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-start justify-between gap-2 sm:items-center">
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
-            className="flex flex-1 items-center gap-2.5 text-left"
+            className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
           >
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#E4DBFA] text-[#1F1B2C]">
               <SlidersHorizontal className="h-4.5 w-4.5" />
@@ -168,20 +168,10 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ profile, o
                   {hasChanges ? '수정됨 · 조회 버튼을 눌러주세요' : '현재 조회 적용 중'}
                 </span>
               </div>
-              <div className="mt-1 flex flex-col gap-0.5 text-xs text-[#5F5A70] tabular-nums sm:mt-0.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2">
-                <span>
-                  수시 5등급 내신 <strong className="text-[#6350A8]">{profile.grade5.toFixed(2)}등급</strong>{' '}
-                  <span className="whitespace-nowrap text-[11px] text-[#7A748A]">(상위 {appliedCum.toFixed(1)}%)</span>
-                </span>
-                <span className="hidden text-[#D4D1DF] sm:inline">·</span>
-                <span>
-                  정시 모의 백분위 <strong className="text-[#22746A]">{profile.mockPct.toFixed(1)}</strong>
-                </span>
-              </div>
             </div>
           </button>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={() => setShowConvModal(true)}
@@ -200,6 +190,22 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ profile, o
             </button>
           </div>
         </div>
+
+        {/* Applied Score Summary Row */}
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="mt-2.5 flex w-full flex-col gap-0.5 text-left text-xs text-[#5F5A70] tabular-nums sm:mt-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2 sm:pl-[50px]"
+        >
+          <span>
+            수시 5등급 내신 <strong className="text-[#6350A8]">{profile.grade5.toFixed(2)}등급</strong>{' '}
+            <span className="whitespace-nowrap text-[11px] text-[#7A748A]">(상위 {appliedCum.toFixed(1)}%)</span>
+          </span>
+          <span className="hidden text-[#D4D1DF] sm:inline">·</span>
+          <span>
+            정시 모의 백분위 <strong className="text-[#22746A]">{profile.mockPct.toFixed(1)}</strong>
+          </span>
+        </button>
 
         {/* Expanded Input Controls — Clean 2-Column Layout (① 수시 내신+상위% 연동 / ② 정시 모의 백분위) */}
         {expanded && (

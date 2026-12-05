@@ -196,35 +196,41 @@ export const JUDGMENT_STYLES: Record<
   },
 };
 
-const NEUTRAL_UNIV_THEME = {
+export interface UnivTheme {
+  badgeBg: string;
+  badgeText: string;
+  accent: string;
+  shortMark: string;
+}
+
+const DEFAULT_BADGE = {
   badgeBg: 'bg-[#F2F1F7]',
   badgeText: 'text-[#1F1B2C]',
-  accent: '#7D6BB8',
 };
 
-export const UNIV_THEMES: Record<string, { badgeBg: string; badgeText: string; accent: string }> = {
-  서울대: NEUTRAL_UNIV_THEME,
-  연세대: NEUTRAL_UNIV_THEME,
-  고려대: NEUTRAL_UNIV_THEME,
-  서강대: NEUTRAL_UNIV_THEME,
-  성균관대: NEUTRAL_UNIV_THEME,
-  한양대: NEUTRAL_UNIV_THEME,
-  중앙대: NEUTRAL_UNIV_THEME,
-  경희대: NEUTRAL_UNIV_THEME,
-  한국외대: NEUTRAL_UNIV_THEME,
-  서울시립대: NEUTRAL_UNIV_THEME,
-  건국대: NEUTRAL_UNIV_THEME,
-  동국대: NEUTRAL_UNIV_THEME,
-  홍익대: NEUTRAL_UNIV_THEME,
-  이화여대: NEUTRAL_UNIV_THEME,
-  숙명여대: NEUTRAL_UNIV_THEME,
-  국민대: NEUTRAL_UNIV_THEME,
-  숭실대: NEUTRAL_UNIV_THEME,
-  세종대: NEUTRAL_UNIV_THEME,
-  단국대: NEUTRAL_UNIV_THEME,
-  서울과기대: NEUTRAL_UNIV_THEME,
-  아주대: NEUTRAL_UNIV_THEME,
-  인하대: NEUTRAL_UNIV_THEME,
+export const UNIV_THEMES: Record<string, UnivTheme> = {
+  서울대: { ...DEFAULT_BADGE, accent: '#0F0F70', shortMark: '샤' },
+  연세대: { ...DEFAULT_BADGE, accent: '#003876', shortMark: 'Y' },
+  고려대: { ...DEFAULT_BADGE, accent: '#8B0029', shortMark: 'K' },
+  서강대: { ...DEFAULT_BADGE, accent: '#B01D2D', shortMark: 'S' },
+  성균관대: { ...DEFAULT_BADGE, accent: '#004C3F', shortMark: '성' },
+  한양대: { ...DEFAULT_BADGE, accent: '#0E4A84', shortMark: 'H' },
+  중앙대: { ...DEFAULT_BADGE, accent: '#005CB9', shortMark: 'C' },
+  경희대: { ...DEFAULT_BADGE, accent: '#9E1B32', shortMark: '경' },
+  한국외대: { ...DEFAULT_BADGE, accent: '#002D56', shortMark: '외' },
+  서울시립대: { ...DEFAULT_BADGE, accent: '#0051A3', shortMark: '시' },
+  건국대: { ...DEFAULT_BADGE, accent: '#036B3F', shortMark: '건' },
+  동국대: { ...DEFAULT_BADGE, accent: '#D96514', shortMark: '동' },
+  홍익대: { ...DEFAULT_BADGE, accent: '#002D72', shortMark: '홍' },
+  이화여대: { ...DEFAULT_BADGE, accent: '#00462A', shortMark: '이' },
+  숙명여대: { ...DEFAULT_BADGE, accent: '#00338D', shortMark: '숙' },
+  국민대: { ...DEFAULT_BADGE, accent: '#2A2633', shortMark: '국' },
+  숭실대: { ...DEFAULT_BADGE, accent: '#0072BC', shortMark: '숭' },
+  세종대: { ...DEFAULT_BADGE, accent: '#B5121B', shortMark: '세' },
+  단국대: { ...DEFAULT_BADGE, accent: '#004098', shortMark: '단' },
+  서울과기대: { ...DEFAULT_BADGE, accent: '#003A70', shortMark: '과' },
+  아주대: { ...DEFAULT_BADGE, accent: '#0054A6', shortMark: '아' },
+  인하대: { ...DEFAULT_BADGE, accent: '#005BAC', shortMark: '인' },
 };
 
 export const EXCEL_DOWNLOAD_URL = `${import.meta.env.BASE_URL}downloads/metro22_2029_admissions_db.xlsx`;

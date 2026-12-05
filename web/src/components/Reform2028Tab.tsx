@@ -18,8 +18,8 @@ import type {
 import {
   EXCEL_DOWNLOAD_FILENAME,
   EXCEL_DOWNLOAD_URL,
-  UNIV_THEMES,
 } from '../lib/simulatorEngine';
+import { UnivLogo } from './UnivLogo';
 
 interface Reform2028TabProps {
   universities: string[];
@@ -135,10 +135,6 @@ export const Reform2028Tab: React.FC<Reform2028TabProps> = ({
           {/* 13 Univ Reform Cards */}
           <div className="space-y-3.5">
             {filteredReform.map((item) => {
-              const theme = UNIV_THEMES[item.대학명] ?? {
-                badgeBg: 'bg-[#F2F1F7]',
-                badgeText: 'text-[#1F1B2C]',
-              };
               const urlMatch = item.출처URL_및_발표시점
                 .split('|')
                 .map((s) => s.trim())
@@ -150,15 +146,16 @@ export const Reform2028Tab: React.FC<Reform2028TabProps> = ({
                   className="glass-card rounded-[24px] p-5 ring-1 ring-[#E6E4EE] space-y-3.5"
                 >
                   <div className="flex items-center justify-between border-b border-[#EFEFF4] pb-3">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`rounded-xl px-3 py-1 text-sm font-extrabold ${theme.badgeBg} ${theme.badgeText}`}
-                      >
-                        {item.대학명}
-                      </span>
-                      <span className="text-xs font-semibold text-[#8C879C]">
-                        2028 시행계획 공식 발표 기준
-                      </span>
+                    <div className="flex items-center gap-2.5">
+                      <UnivLogo univ={item.대학명} size="md" />
+                      <div>
+                        <div className="text-sm font-extrabold tracking-tight text-[#1F1B2C]">
+                          {item.대학명}
+                        </div>
+                        <div className="text-[11px] font-semibold text-[#8C879C]">
+                          2028 시행계획 공식 발표 기준
+                        </div>
+                      </div>
                     </div>
                     {urlMatch && (
                       <a
@@ -271,10 +268,6 @@ export const Reform2028Tab: React.FC<Reform2028TabProps> = ({
               {extraUnivList.map((u) => {
                 const entry = univExtra.byUniv[u];
                 if (!entry) return null;
-                const theme = UNIV_THEMES[u] ?? {
-                  badgeBg: 'bg-[#F2F1F7]',
-                  badgeText: 'text-[#1F1B2C]',
-                };
                 const officialFiles = entry.rawFiles.filter((f) => !f.startsWith('adiga_'));
                 const q = extraSearch.trim().toLowerCase();
                 const deptNames = Object.keys(entry.deptExtras).filter(
@@ -288,9 +281,8 @@ export const Reform2028Tab: React.FC<Reform2028TabProps> = ({
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFEFF4] pb-2.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`rounded-xl px-3 py-1 text-sm font-extrabold ${theme.badgeBg} ${theme.badgeText}`}
-                        >
+                        <UnivLogo univ={u} size="sm" />
+                        <span className="text-sm font-extrabold tracking-tight text-[#1F1B2C]">
                           {u}
                         </span>
                         <span className="rounded-lg bg-[#E6F5F2] px-2 py-0.5 text-[11px] font-bold text-[#1E6F64] tabular-nums">

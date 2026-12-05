@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { Search, LayoutGrid, Table, X, Sparkles } from 'lucide-react';
 import type { SusiRawRow } from '../types';
-import { UNIV_THEMES } from '../lib/simulatorEngine';
 import type { SelectedDetailTarget } from './DeptDetailSheet';
 import { UnivDropdown } from './UnivDropdown';
+import { UnivLogo } from './UnivLogo';
 
 interface SusiDbTabProps {
   universities: string[];
@@ -314,10 +314,6 @@ export const SusiDbTab: React.FC<SusiDbTabProps> = ({
       {viewMode === 'card' ? (
         <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
           {filtered.slice(0, visibleCount).map((r) => {
-            const theme = UNIV_THEMES[r.u] ?? {
-              badgeBg: 'bg-[#F2F1F7]',
-              badgeText: 'text-[#1F1B2C]',
-            };
             return (
               <div
                 key={r.id}
@@ -333,33 +329,38 @@ export const SusiDbTab: React.FC<SusiDbTabProps> = ({
                 }
                 className="glass-card cursor-pointer rounded-[22px] p-4 ring-1 ring-[#E6E4EE] transition hover:ring-[#1F1B2C]/35 active:scale-[0.995]"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="rounded-lg bg-[#1F1B2C] px-2 py-0.5 text-[11px] font-extrabold text-white tabular-nums">
-                      {r.yr}
-                    </span>
-                    <span
-                      className={`rounded-lg px-2 py-0.5 text-xs font-extrabold ${theme.badgeBg} ${theme.badgeText}`}
-                    >
-                      {r.u}
-                    </span>
-                    <span className="rounded-lg bg-[#F6F5FA] px-2 py-0.5 text-[11px] font-semibold text-[#5F5A70]">
-                      {r.t} · {r.tr}
-                    </span>
-                  </div>
-                  <span
-                    className={`rounded-md px-1.5 py-0.5 text-[10.5px] font-bold ${
-                      r.src.includes('입학처')
-                        ? 'bg-[#E6F5F2] text-[#1E6F64]'
-                        : 'bg-[#F6F5FA] text-[#8C879C]'
-                    }`}
-                  >
-                    {r.src}
-                  </span>
-                </div>
+                <div className="flex items-start gap-2.5">
+                  <UnivLogo univ={r.u} size="md" className="mt-0.5" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="rounded-lg bg-[#1F1B2C] px-2 py-0.5 text-[11px] font-extrabold text-white tabular-nums">
+                          {r.yr}
+                        </span>
+                        <span className="text-[13px] font-extrabold tracking-tight text-[#1F1B2C]">
+                          {r.u}
+                        </span>
+                        <span className="rounded-lg bg-[#F6F5FA] px-2 py-0.5 text-[11px] font-semibold text-[#5F5A70]">
+                          {r.t} · {r.tr}
+                        </span>
+                      </div>
+                      <span
+                        className={`rounded-md px-1.5 py-0.5 text-[10.5px] font-bold shrink-0 ${
+                          r.src.includes('입학처')
+                            ? 'bg-[#E6F5F2] text-[#1E6F64]'
+                            : 'bg-[#F6F5FA] text-[#8C879C]'
+                        }`}
+                      >
+                        {r.src}
+                      </span>
+                    </div>
 
-                <h3 className="mt-2 text-[15px] font-extrabold text-[#1F1B2C]">{r.dept}</h3>
-                <p className="text-xs text-[#7A748A]">{r.adm}</p>
+                    <h3 className="mt-1 truncate text-[15px] font-extrabold text-[#1F1B2C]">
+                      {r.dept}
+                    </h3>
+                    <p className="truncate text-xs text-[#7A748A]">{r.adm}</p>
+                  </div>
+                </div>
 
                 <div className="mt-3 grid grid-cols-4 gap-1.5 rounded-2xl bg-[#F6F5FA] p-2.5 text-center tabular-nums">
                   <div>

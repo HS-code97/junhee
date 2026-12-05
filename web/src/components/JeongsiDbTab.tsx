@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { Search, LayoutGrid, Table, X, Sparkles } from 'lucide-react';
 import type { JeongsiRawRow } from '../types';
-import { UNIV_THEMES } from '../lib/simulatorEngine';
 import type { SelectedDetailTarget } from './DeptDetailSheet';
 import { UnivDropdown } from './UnivDropdown';
+import { UnivLogo } from './UnivLogo';
 
 interface JeongsiDbTabProps {
   universities: string[];
@@ -317,10 +317,6 @@ export const JeongsiDbTab: React.FC<JeongsiDbTabProps> = ({
       {viewMode === 'card' ? (
         <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
           {filtered.slice(0, visibleCount).map((r) => {
-            const theme = UNIV_THEMES[r.u] ?? {
-              badgeBg: 'bg-[#F2F1F7]',
-              badgeText: 'text-[#1F1B2C]',
-            };
             const isOfficial = r.src.includes('입학처');
             const hasOffSub = r.offK !== null || r.offM !== null || r.offT !== null;
             const has70Sub = r.k70 !== null || r.m70 !== null || r.t70 !== null;
@@ -344,37 +340,42 @@ export const JeongsiDbTab: React.FC<JeongsiDbTabProps> = ({
                 }
                 className="glass-card cursor-pointer rounded-[22px] p-4 ring-1 ring-[#E6E4EE] transition hover:ring-[#1F1B2C]/35 active:scale-[0.995]"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="rounded-lg bg-[#1F1B2C] px-2 py-0.5 text-[11px] font-extrabold text-white tabular-nums">
-                      {r.yr}
-                    </span>
-                    <span
-                      className={`rounded-lg px-2 py-0.5 text-xs font-extrabold ${theme.badgeBg} ${theme.badgeText}`}
-                    >
-                      {r.u}
-                    </span>
-                    <span className="rounded-lg bg-[#F6F5FA] px-2 py-0.5 text-[11px] font-semibold text-[#5F5A70]">
-                      {r.gun}군 · {r.tr}
-                    </span>
-                    <span
-                      className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
-                        isOfficial
-                          ? 'bg-[#E6F5F2] text-[#1E6F64]'
-                          : 'bg-[#F3F2F7] text-[#7A748A]'
-                      }`}
-                    >
-                      {r.src}
-                    </span>
-                  </div>
-                  <span className="text-[11px] text-[#7A748A] tabular-nums shrink-0">
-                    모집 {fmtInt(r.quota)} · 경쟁 {r.rate !== null ? `${r.rate.toFixed(1)}:1` : '-'} · 충원{' '}
-                    {fmtInt(r.wait)}
-                  </span>
-                </div>
+                <div className="flex items-start gap-2.5">
+                  <UnivLogo univ={r.u} size="md" className="mt-0.5" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="rounded-lg bg-[#1F1B2C] px-2 py-0.5 text-[11px] font-extrabold text-white tabular-nums">
+                          {r.yr}
+                        </span>
+                        <span className="text-[13px] font-extrabold tracking-tight text-[#1F1B2C]">
+                          {r.u}
+                        </span>
+                        <span className="rounded-lg bg-[#F6F5FA] px-2 py-0.5 text-[11px] font-semibold text-[#5F5A70]">
+                          {r.gun}군 · {r.tr}
+                        </span>
+                        <span
+                          className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                            isOfficial
+                              ? 'bg-[#E6F5F2] text-[#1E6F64]'
+                              : 'bg-[#F3F2F7] text-[#7A748A]'
+                          }`}
+                        >
+                          {r.src}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-[#7A748A] tabular-nums shrink-0">
+                        모집 {fmtInt(r.quota)} · 경쟁 {r.rate !== null ? `${r.rate.toFixed(1)}:1` : '-'} · 충원{' '}
+                        {fmtInt(r.wait)}
+                      </span>
+                    </div>
 
-                <h3 className="mt-2 text-[15px] font-extrabold text-[#1F1B2C]">{r.dept}</h3>
-                <p className="text-xs text-[#7A748A]">{r.adm}</p>
+                    <h3 className="mt-1 truncate text-[15px] font-extrabold text-[#1F1B2C]">
+                      {r.dept}
+                    </h3>
+                    <p className="truncate text-xs text-[#7A748A]">{r.adm}</p>
+                  </div>
+                </div>
 
                 {/* Strictly Separated 2 Neutral Blocks */}
                 <div className="mt-3 grid grid-cols-2 gap-2 tabular-nums">
