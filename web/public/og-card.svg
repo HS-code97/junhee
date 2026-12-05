@@ -16,11 +16,11 @@
   <rect x="76" y="72" width="1048" height="486" rx="36" fill="white" fill-opacity="0.88" stroke="#E0E7FF" stroke-width="2" />
   <rect x="132" y="132" width="350" height="44" rx="22" fill="#EEF2FF" />
   <text x="307" y="161" text-anchor="middle" fill="#4F46E5" font-family="Pretendard, Apple SD Gothic Neo, Malgun Gothic, sans-serif" font-size="20" font-weight="700">✦ 현 고1 · 2029학년도 입학 예정</text>
-  <text x="132" y="256" fill="#191F28" font-family="Pretendard, Apple SD Gothic Neo, Malgun Gothic, sans-serif" font-size="54" font-weight="800">2029 대입 나침반 · 서울 13개교</text>
-  <text x="132" y="328" fill="#4E5968" font-family="Pretendard, Apple SD Gothic Neo, Malgun Gothic, sans-serif" font-size="28" font-weight="500">서울 주요 13개 대학 3개년(2024~2026) 공식 수시·정시 입결 &amp;</text>
+  <text x="132" y="256" fill="#191F28" font-family="Pretendard, Apple SD Gothic Neo, Malgun Gothic, sans-serif" font-size="52" font-weight="800">2029 대입 나침반 · 수도권 22개교</text>
+  <text x="132" y="328" fill="#4E5968" font-family="Pretendard, Apple SD Gothic Neo, Malgun Gothic, sans-serif" font-size="28" font-weight="500">수도권 주요 22개 대학 3개년(2024~2026) 공식 수시·정시 입결 &amp;</text>
   <text x="132" y="370" fill="#4E5968" font-family="Pretendard, Apple SD Gothic Neo, Malgun Gothic, sans-serif" font-size="28" font-weight="500">2028 대입개편(내신 5등급제 · 통합수능) 맞춤 비교 시뮬레이터</text>
   <line x1="132" y1="432" x2="1068" y2="432" stroke="#E5E8EB" stroke-width="1.5" />
   <text x="132" y="492" fill="#6B7684" font-family="Pretendard, Apple SD Gothic Neo, Malgun Gothic, sans-serif" font-size="23" font-weight="600">각 대학 입학처 및 대입정보포털 어디가(adiga.kr) 공식 입결 기반</text>
   <rect x="860" y="456" width="208" height="52" rx="26" fill="url(#accent)" />
-  <text x="964" y="489" text-anchor="middle" fill="white" font-family="Pretendard, Apple SD Gothic Neo, Malgun Gothic, sans-serif" font-size="21" font-weight="700">6,545건 공식 DB</text>
+  <text x="964" y="489" text-anchor="middle" fill="white" font-family="Pretendard, Apple SD Gothic Neo, Malgun Gothic, sans-serif" font-size="21" font-weight="700">11,874건 공식 DB</text>
 </svg>
