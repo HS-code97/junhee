@@ -201,6 +201,7 @@ export interface UnivTheme {
   badgeText: string;
   accent: string;
   shortMark: string;
+  logoFile: string;
 }
 
 const DEFAULT_BADGE = {
@@ -209,28 +210,28 @@ const DEFAULT_BADGE = {
 };
 
 export const UNIV_THEMES: Record<string, UnivTheme> = {
-  서울대: { ...DEFAULT_BADGE, accent: '#0F0F70', shortMark: '샤' },
-  연세대: { ...DEFAULT_BADGE, accent: '#003876', shortMark: 'Y' },
-  고려대: { ...DEFAULT_BADGE, accent: '#8B0029', shortMark: 'K' },
-  서강대: { ...DEFAULT_BADGE, accent: '#B01D2D', shortMark: 'S' },
-  성균관대: { ...DEFAULT_BADGE, accent: '#004C3F', shortMark: '성' },
-  한양대: { ...DEFAULT_BADGE, accent: '#0E4A84', shortMark: 'H' },
-  중앙대: { ...DEFAULT_BADGE, accent: '#005CB9', shortMark: 'C' },
-  경희대: { ...DEFAULT_BADGE, accent: '#9E1B32', shortMark: '경' },
-  한국외대: { ...DEFAULT_BADGE, accent: '#002D56', shortMark: '외' },
-  서울시립대: { ...DEFAULT_BADGE, accent: '#0051A3', shortMark: '시' },
-  건국대: { ...DEFAULT_BADGE, accent: '#036B3F', shortMark: '건' },
-  동국대: { ...DEFAULT_BADGE, accent: '#D96514', shortMark: '동' },
-  홍익대: { ...DEFAULT_BADGE, accent: '#002D72', shortMark: '홍' },
-  이화여대: { ...DEFAULT_BADGE, accent: '#00462A', shortMark: '이' },
-  숙명여대: { ...DEFAULT_BADGE, accent: '#00338D', shortMark: '숙' },
-  국민대: { ...DEFAULT_BADGE, accent: '#2A2633', shortMark: '국' },
-  숭실대: { ...DEFAULT_BADGE, accent: '#0072BC', shortMark: '숭' },
-  세종대: { ...DEFAULT_BADGE, accent: '#B5121B', shortMark: '세' },
-  단국대: { ...DEFAULT_BADGE, accent: '#004098', shortMark: '단' },
-  서울과기대: { ...DEFAULT_BADGE, accent: '#003A70', shortMark: '과' },
-  아주대: { ...DEFAULT_BADGE, accent: '#0054A6', shortMark: '아' },
-  인하대: { ...DEFAULT_BADGE, accent: '#005BAC', shortMark: '인' },
+  서울대: { ...DEFAULT_BADGE, accent: '#0F0F70', shortMark: '샤', logoFile: 'snu.svg' },
+  연세대: { ...DEFAULT_BADGE, accent: '#003876', shortMark: 'Y', logoFile: 'yonsei.png' },
+  고려대: { ...DEFAULT_BADGE, accent: '#8B0029', shortMark: 'K', logoFile: 'korea.svg' },
+  서강대: { ...DEFAULT_BADGE, accent: '#B01D2D', shortMark: 'S', logoFile: 'sogang.png' },
+  성균관대: { ...DEFAULT_BADGE, accent: '#004C3F', shortMark: '성', logoFile: 'skku.png' },
+  한양대: { ...DEFAULT_BADGE, accent: '#0E4A84', shortMark: 'H', logoFile: 'hanyang.svg' },
+  중앙대: { ...DEFAULT_BADGE, accent: '#005CB9', shortMark: 'C', logoFile: 'cau.png' },
+  경희대: { ...DEFAULT_BADGE, accent: '#9E1B32', shortMark: '경', logoFile: 'khu.svg' },
+  한국외대: { ...DEFAULT_BADGE, accent: '#002D56', shortMark: '외', logoFile: 'hufs.svg' },
+  서울시립대: { ...DEFAULT_BADGE, accent: '#0051A3', shortMark: '시', logoFile: 'uos.svg' },
+  건국대: { ...DEFAULT_BADGE, accent: '#036B3F', shortMark: '건', logoFile: 'konkuk.png' },
+  동국대: { ...DEFAULT_BADGE, accent: '#D96514', shortMark: '동', logoFile: 'dongguk.png' },
+  홍익대: { ...DEFAULT_BADGE, accent: '#002D72', shortMark: '홍', logoFile: 'hongik.svg' },
+  이화여대: { ...DEFAULT_BADGE, accent: '#00462A', shortMark: '이', logoFile: 'ewha.png' },
+  숙명여대: { ...DEFAULT_BADGE, accent: '#00338D', shortMark: '숙', logoFile: 'sookmyung.svg' },
+  국민대: { ...DEFAULT_BADGE, accent: '#2A2633', shortMark: '국', logoFile: 'kookmin.png' },
+  숭실대: { ...DEFAULT_BADGE, accent: '#0072BC', shortMark: '숭', logoFile: 'ssu.png' },
+  세종대: { ...DEFAULT_BADGE, accent: '#B5121B', shortMark: '세', logoFile: 'sejong.png' },
+  단국대: { ...DEFAULT_BADGE, accent: '#004098', shortMark: '단', logoFile: 'dankook.png' },
+  서울과기대: { ...DEFAULT_BADGE, accent: '#003A70', shortMark: '과', logoFile: 'seoultech.png' },
+  아주대: { ...DEFAULT_BADGE, accent: '#0054A6', shortMark: '아', logoFile: 'ajou.png' },
+  인하대: { ...DEFAULT_BADGE, accent: '#005BAC', shortMark: '인', logoFile: 'inha.png' },
 };
 
 export const EXCEL_DOWNLOAD_URL = `${import.meta.env.BASE_URL}downloads/metro22_2029_admissions_db.xlsx`;

@@ -639,22 +639,22 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
                 <div className="flex items-start gap-2.5">
                   <UnivLogo univ={r.u} size="md" className="mt-0.5" />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[13px] font-extrabold tracking-tight text-[#1F1B2C]">
+                        <span className="text-[13px] font-extrabold leading-none tracking-tight text-[#1F1B2C]">
                           {r.u}
                         </span>
-                        <span className="rounded-lg bg-[#F6F5FA] px-2 py-0.5 text-[11px] font-semibold text-[#5F5A70]">
+                        <span className="rounded-lg bg-[#F6F5FA] px-2 py-0.5 text-[11px] font-semibold leading-none text-[#5F5A70]">
                           {r.t} · {r.tr}
                         </span>
                         {r.note && (
-                          <span className="rounded-lg bg-[#F6F5FA] px-2 py-0.5 text-[10.5px] font-semibold text-[#686378] ring-1 ring-[#E6E4EE]">
+                          <span className="rounded-lg bg-[#F6F5FA] px-2 py-0.5 text-[10.5px] font-semibold leading-none text-[#686378] ring-1 ring-[#E6E4EE]">
                             {r.note}
                           </span>
                         )}
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1 shrink-0">
                         <span
                           className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-extrabold ring-1 ${jSt.bg} ${jSt.text} ${jSt.ring}`}
                         >
@@ -668,7 +668,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
                             e.stopPropagation();
                             onToggleFavorite(r.favKey);
                           }}
-                          className="rounded-full p-1 text-[#C4C0D2] transition hover:text-[#D45D92]"
+                          className="rounded-full p-0.5 text-[#C4C0D2] transition hover:text-[#D45D92]"
                         >
                           <Heart
                             className={`h-4 w-4 ${isFav ? 'fill-[#D45D92] text-[#D45D92]' : ''}`}
@@ -677,12 +677,12 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
                       </div>
                     </div>
 
-                    <div className="mt-1 flex items-baseline justify-between gap-2">
+                    <div className="mt-0.5 flex items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <h3 className="truncate text-[15.5px] font-extrabold tracking-tight text-[#1F1B2C]">
+                        <h3 className="truncate text-[15.5px] font-extrabold leading-snug tracking-tight text-[#1F1B2C]">
                           {r.d}
                         </h3>
-                        <p className="truncate text-xs text-[#7A748A]">{r.adm}</p>
+                        <p className="truncate text-xs leading-snug text-[#7A748A]">{r.adm}</p>
                       </div>
                       <ChevronRight className="h-4 w-4 shrink-0 text-[#C4C0D2] group-hover:text-[#1F1B2C]" />
                     </div>
@@ -768,25 +768,25 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
                 <div className="flex items-start gap-2.5">
                   <UnivLogo univ={r.u} size="md" className="mt-0.5" />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[13px] font-extrabold tracking-tight text-[#1F1B2C]">
+                        <span className="text-[13px] font-extrabold leading-none tracking-tight text-[#1F1B2C]">
                           {r.u}
                         </span>
-                        <span className="rounded-lg bg-[#F6F5FA] px-2 py-0.5 text-[11px] font-semibold text-[#5F5A70]">
+                        <span className="rounded-lg bg-[#F6F5FA] px-2 py-0.5 text-[11px] font-semibold leading-none text-[#5F5A70]">
                           {r.gun}군 · {r.tr}
                         </span>
                         {r.basis && r.basis !== '70%컷' && (
                           <span
                             title="어디가 70%컷 미공개 연도를 입학처 공식 상위 80% 평균으로 보완했습니다"
-                            className="rounded-lg bg-[#FDF5E4] px-2 py-0.5 text-[10.5px] font-bold text-[#8F5B10]"
+                            className="rounded-lg bg-[#FDF5E4] px-2 py-0.5 text-[10.5px] font-bold leading-none text-[#8F5B10]"
                           >
                             {r.basis === '입학처80%평균' ? '입학처 80%평균' : '80%평균보완'}
                           </span>
                         )}
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1 shrink-0">
                         <span
                           className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-extrabold ring-1 ${jSt.bg} ${jSt.text} ${jSt.ring}`}
                         >
@@ -800,7 +800,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
                             e.stopPropagation();
                             onToggleFavorite(r.favKey);
                           }}
-                          className="rounded-full p-1 text-[#C4C0D2] transition hover:text-[#D45D92]"
+                          className="rounded-full p-0.5 text-[#C4C0D2] transition hover:text-[#D45D92]"
                         >
                           <Heart
                             className={`h-4 w-4 ${isFav ? 'fill-[#D45D92] text-[#D45D92]' : ''}`}
@@ -809,12 +809,12 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
                       </div>
                     </div>
 
-                    <div className="mt-1 flex items-baseline justify-between gap-2">
+                    <div className="mt-0.5 flex items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <h3 className="truncate text-[15.5px] font-extrabold tracking-tight text-[#1F1B2C]">
+                        <h3 className="truncate text-[15.5px] font-extrabold leading-snug tracking-tight text-[#1F1B2C]">
                           {r.d}
                         </h3>
-                        <p className="truncate text-xs text-[#7A748A]">{r.adm}</p>
+                        <p className="truncate text-xs leading-snug text-[#7A748A]">{r.adm}</p>
                       </div>
                       <ChevronRight className="h-4 w-4 shrink-0 text-[#C4C0D2] group-hover:text-[#1F1B2C]" />
                     </div>

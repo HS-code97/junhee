@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { UNIV_THEMES } from '../lib/simulatorEngine';
 
 export type UnivLogoSize = 'xs' | 'sm' | 'md' | 'lg';
@@ -9,11 +9,11 @@ interface UnivLogoProps {
   className?: string;
 }
 
-const SIZE_CLASSES: Record<UnivLogoSize, { box: string; svg: string; text: string }> = {
-  xs: { box: 'h-5 w-5 rounded-md', svg: 'h-3.5 w-3.5', text: 'text-[10px]' },
-  sm: { box: 'h-7 w-7 rounded-[9px]', svg: 'h-4 w-4', text: 'text-[11px]' },
-  md: { box: 'h-8 w-8 rounded-[10px]', svg: 'h-[19px] w-[19px]', text: 'text-xs' },
-  lg: { box: 'h-10 w-10 rounded-xl', svg: 'h-6 w-6', text: 'text-sm' },
+const SIZE_CLASSES: Record<UnivLogoSize, { box: string; pad: string; svg: string; text: string }> = {
+  xs: { box: 'h-5 w-5 rounded-md', pad: 'p-0.5', svg: 'h-3.5 w-3.5', text: 'text-[10px]' },
+  sm: { box: 'h-7 w-7 rounded-[9px]', pad: 'p-0.5', svg: 'h-4 w-4', text: 'text-[11px]' },
+  md: { box: 'h-9 w-9 rounded-[11px]', pad: 'p-1', svg: 'h-[19px] w-[19px]', text: 'text-xs' },
+  lg: { box: 'h-11 w-11 rounded-2xl', pad: 'p-1', svg: 'h-6 w-6', text: 'text-sm' },
 };
 
 function renderUnivSymbol(univ: string, svgClass: string, shortMark: string, textClass: string) {
@@ -400,10 +400,29 @@ function renderUnivSymbol(univ: string, svgClass: string, shortMark: string, tex
 }
 
 export const UnivLogo: React.FC<UnivLogoProps> = ({ univ, size = 'md', className = '' }) => {
+  const [imgFailed, setImgFailed] = useState(false);
   const theme = UNIV_THEMES[univ];
   const accent = theme?.accent ?? '#5F5A70';
   const shortMark = theme?.shortMark ?? univ.slice(0, 1);
+  const logoFile = theme?.logoFile;
   const sz = SIZE_CLASSES[size];
+
+  if (logoFile && !imgFailed) {
+    return (
+      <span
+        title={univ}
+        className={`inline-flex shrink-0 items-center justify-center overflow-hidden bg-white shadow-xs ring-1 ring-[#E6E4EE] ${sz.box} ${sz.pad} ${className}`}
+      >
+        <img
+          src={`${import.meta.env.BASE_URL}logos/${logoFile}`}
+          alt={`${univ} 로고`}
+          loading="lazy"
+          onError={() => setImgFailed(true)}
+          className="h-full w-full object-contain"
+        />
+      </span>
+    );
+  }
 
   return (
     <span

@@ -355,10 +355,10 @@ export const SusiDbTab: React.FC<SusiDbTabProps> = ({
                       </span>
                     </div>
 
-                    <h3 className="mt-1 truncate text-[15px] font-extrabold text-[#1F1B2C]">
+                    <h3 className="mt-0.5 truncate text-[15px] font-extrabold leading-snug text-[#1F1B2C]">
                       {r.dept}
                     </h3>
-                    <p className="truncate text-xs text-[#7A748A]">{r.adm}</p>
+                    <p className="truncate text-xs leading-snug text-[#7A748A]">{r.adm}</p>
                   </div>
                 </div>
 
