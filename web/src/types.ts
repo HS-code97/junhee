@@ -174,6 +174,7 @@ export interface SimMetaPayload {
     universities: string[];
     batch1: string[];
     batch2: string[];
+    batch3?: string[];
   };
   dashboard: DashboardUnivRow[];
   reform2028: Reform2028Item[];

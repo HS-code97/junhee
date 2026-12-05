@@ -9,7 +9,7 @@ from pathlib import Path
 import openpyxl
 
 REPO_ROOT = Path(r"c:/Vibe Coding/23. junhee")
-XLSX_PATH = REPO_ROOT / "입결DB_2029맞춤_서울13개교" / "output" / "서울13개대학_3개년입결_2029맞춤DB.xlsx"
+XLSX_PATH = REPO_ROOT / "입결DB_2029맞춤_서울13개교" / "output" / "수도권22개대학_3개년입결_2029맞춤DB.xlsx"
 SIM_JSON_PATH = REPO_ROOT / "web" / "public" / "data" / "sim_meta_2029.json"
 
 
@@ -112,12 +112,15 @@ def main():
         f"정시: XL {xl_jeongsi_cnt} vs Web {len(jeongsi_raw)} | "
         f"시트7 고유심화: XL {xl_extra_cnt} vs Web {web_extra_cnt}"
     )
+    cheonan_web = sum(1 for r in susi_raw + jeongsi_raw if r.get("u") == "단국대" and "천안" in json.dumps(r, ensure_ascii=False))
+    print(f"[PARITY CHECK] 단국대 천안 캠퍼스 잔존 레코드: {cheonan_web}건")
     if (
         susi_mismatches
         or jeongsi_mismatches
         or xl_susi_cnt != len(susi_raw)
         or xl_jeongsi_cnt != len(jeongsi_raw)
         or xl_extra_cnt != web_extra_cnt
+        or cheonan_web > 0
     ):
         print("Sample mismatches:", (susi_mismatches + jeongsi_mismatches)[:5])
         raise SystemExit(1)

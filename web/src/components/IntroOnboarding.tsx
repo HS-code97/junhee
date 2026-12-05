@@ -77,12 +77,12 @@ export const IntroOnboarding: React.FC<IntroOnboardingProps> = ({
                 {loading ? (
                   <>
                     <span className="inline-block h-2 w-2 animate-ping rounded-full bg-[#D45D92]" />
-                    서울 13개 대학 공식 입결 DB 불러오는 중...
+                    수도권 22개 대학 공식 입결 DB 불러오는 중...
                   </>
                 ) : (
                   <>
                     <CheckCircle2 className="h-3.5 w-3.5 text-[#2E9982]" />
-                    서울 13개교 · {totalRecords.toLocaleString()}건 공식 데이터 준비 완료
+                    수도권 22개교 · {totalRecords.toLocaleString()}건 공식 데이터 준비 완료
                   </>
                 )}
               </span>
@@ -114,7 +114,7 @@ export const IntroOnboarding: React.FC<IntroOnboardingProps> = ({
                     현 고1(2029학년도 대학 입학 예정) 전용
                   </p>
                   <h1 className="text-[22px] leading-snug font-extrabold tracking-tight text-[#1F1B2C]">
-                    서울 주요 13개 대학
+                    수도권 주요 22개 대학
                     <br />
                     2029 대입 입결 나침반
                   </h1>
@@ -122,14 +122,14 @@ export const IntroOnboarding: React.FC<IntroOnboardingProps> = ({
 
                 <div className="rounded-2xl bg-[#F6F5FA] p-4 ring-1 ring-[#E8E6F0]">
                   <p className="text-[13.5px] leading-relaxed text-[#494459]">
-                    <strong>2028 대입개편(내신 5등급제 · 통합형 수능)</strong>이 전면 적용되는 <strong>현 고1 학생(2029학년도 입학 예정)</strong>을 위해, 서울 주요 13개 대학의 최근 3개년(2024~2026) 공식 입결과 전형 변화 계획을 한곳에 모았습니다.
+                    <strong>2028 대입개편(내신 5등급제 · 통합형 수능)</strong>이 전면 적용되는 <strong>현 고1 학생(2029학년도 입학 예정)</strong>을 위해, 수도권 주요 22개 대학의 최근 3개년(2024~2026) 공식 입결과 전형 변화 계획을 한곳에 모았습니다.
                   </p>
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 pt-1 text-center">
                   <div className="rounded-2xl bg-[#F6F5FA] px-2 py-2.5">
-                    <div className="text-sm font-extrabold text-[#1F1B2C] tabular-nums whitespace-nowrap">13개교</div>
-                    <div className="text-[11px] text-[#7A748A] whitespace-nowrap">서울 주요 대학</div>
+                    <div className="text-sm font-extrabold text-[#1F1B2C] tabular-nums whitespace-nowrap">22개교</div>
+                    <div className="text-[11px] text-[#7A748A] whitespace-nowrap">수도권 주요 대학</div>
                   </div>
                   <div className="rounded-2xl bg-[#F6F5FA] px-2 py-2.5">
                     <div className="text-sm font-extrabold text-[#1F1B2C] tabular-nums whitespace-nowrap">2024~26</div>

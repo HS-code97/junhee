@@ -14,9 +14,9 @@ from lxml import html as lxml_html
 import openpyxl
 import pymupdf
 
-from schema_utils import BASE_DIR, RAW_DIR, OUTPUT_DIR
+from schema_utils import ALL_UNIVS, BASE_DIR, RAW_DIR, OUTPUT_DIR
 
-XLSX_PATH = OUTPUT_DIR / "서울13개대학_3개년입결_2029맞춤DB.xlsx"
+XLSX_PATH = OUTPUT_DIR / "수도권22개대학_3개년입결_2029맞춤DB.xlsx"
 
 ERROR_TOKENS = {"#REF!", "#NAME?", "#VALUE!", "#DIV/0!", "#NUM!", "#N/A", "#NULL!"}
 
@@ -115,7 +115,7 @@ def extract_dashboard_coverage():
     wb = openpyxl.load_workbook(XLSX_PATH, data_only=True)
     ws = wb["01_요약_대시보드"]
     rows = []
-    for r in range(8, 22):
+    for r in range(8, 8 + len(ALL_UNIVS) + 1):
         rows.append([ws.cell(r, c).value for c in range(1, 16)])
     return rows
 
@@ -293,6 +293,28 @@ def verify_6_source_samples():
         "원본수치": f"p50 {src_skku['p50']} / p70 {src_skku['p70']}" if src_skku else "NOT_FOUND",
         "엑셀셀값": f"p50 {xl_skku[14]} / p70 {xl_skku[15]}" if xl_skku else "NOT_FOUND",
         "일치여부": bool(src_skku and xl_skku and eq_num(src_skku["p50"], xl_skku[14]) and eq_num(src_skku["p70"], xl_skku[15])),
+    })
+
+    # Official #5: 단국대(죽전) 2026 수시 DKU인재(서류형) 법학과 + 천안 완전 제외 검증
+    xl_dk_law = next((r for r in susi_rows if r[0] == 2026 and r[1] == "단국대" and "서류형" in str(r[3]) and r[5] == "법학과"), None)
+    cheonan_susi = sum(1 for r in susi_rows if r[1] == "단국대" and "천안" in str(r))
+    cheonan_jeongsi = sum(1 for r in jeongsi_rows if r[1] == "단국대" and "천안" in str(r))
+    checks.append({
+        "구분": "공식 #5(단국대 죽전)", "대상": "단국대(죽전) 2026 수시 DKU인재(서류형) 법학과 (천안 0건)",
+        "원본파일": "raw_data/단국대/2026_수시_입시결과.pdf",
+        "원본수치": "모집 13 / 지원 97 / 경쟁률 7.46 / 평균 2.56 / 천안 0건",
+        "엑셀셀값": f"모집 {xl_dk_law[7]} / 지원 {xl_dk_law[8]} / 경쟁률 {xl_dk_law[9]} / 평균 {xl_dk_law[13]} / 천안 s={cheonan_susi}, j={cheonan_jeongsi}" if xl_dk_law else "NOT_FOUND",
+        "일치여부": bool(xl_dk_law and eq_num(13, xl_dk_law[7]) and eq_num(97, xl_dk_law[8]) and eq_num(2.56, xl_dk_law[13]) and cheonan_susi == 0 and cheonan_jeongsi == 0),
+    })
+
+    # Official #6: 이화여대 2026 수시 고교추천전형 국어국문학과 (2024_2026_입시결과.pdf)
+    xl_ew_kor = next((r for r in susi_rows if r[0] == 2026 and r[1] == "이화여대" and "고교추천" in str(r[3]) and r[5] == "국어국문학과"), None)
+    checks.append({
+        "구분": "공식 #6(이화여대 PDF)", "대상": "이화여대 2026 수시 고교추천 국어국문학과",
+        "원본파일": "raw_data/이화여대/2024_2026_입시결과.pdf",
+        "원본수치": "모집 10 / 50%컷 1.68 / 70%컷 1.69",
+        "엑셀셀값": f"모집 {xl_ew_kor[7]} / 50%컷 {xl_ew_kor[11]} / 70%컷 {xl_ew_kor[12]}" if xl_ew_kor else "NOT_FOUND",
+        "일치여부": bool(xl_ew_kor and eq_num(10, xl_ew_kor[7]) and eq_num(1.68, xl_ew_kor[11]) and eq_num(1.69, xl_ew_kor[12])),
     })
 
     # Sheet 7 check

@@ -24,7 +24,7 @@ from openpyxl.formatting.rule import CellIsRule
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from schema_utils import (
-    ALL_UNIVS, UNIV_BATCH_1, BASE_DIR, INTERMEDIATE_DIR, OUTPUT_DIR,
+    ALL_UNIVS, UNIV_BATCH_1, UNIV_BATCH_2, UNIV_BATCH_3, BASE_DIR, INTERMEDIATE_DIR, OUTPUT_DIR,
     SUSI_COLUMNS, JEONGSI_COLUMNS, REFORM_2028_COLUMNS, UNIV_EXTRA_COLUMNS, clean_str
 )
 
@@ -75,6 +75,10 @@ def load_all_checkpoints() -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     for c in JEONGSI_COLUMNS:
         if c not in df_jeongsi.columns:
             df_jeongsi[c] = None
+
+    df_jeongsi["모집군"] = (
+        df_jeongsi["모집군"].fillna("").astype(str).str.strip().replace({"": "-", "nan": "-"})
+    )
 
     for col in ["학년도", "모집인원", "지원인원", "충원합격순위"]:
         df_susi[col] = pd.to_numeric(df_susi[col], errors="coerce")
@@ -230,26 +234,31 @@ def build_dashboard_sheet(ws, n_susi: int, n_jeongsi: int, n_extra: int, log_dat
     """Sheet 1: 01_요약_대시보드 (15컬럼: 입학처 반영비율 + 과목별 백분위 현황 포함)"""
     ws.views.sheetView[0].showGridLines = True
 
+    n_univ = len(ALL_UNIVS)
+    end_r = 7 + n_univ
+    tot_r = end_r + 1
+    guide_r = tot_r + 2
+
     ws.merge_cells("A1:O1")
-    ws["A1"] = "서울 주요 13개 대학 3개년(2024~2026) 입결 & 2029학년도(현 고1) 맞춤형 통합 DB"
+    ws["A1"] = f"수도권 주요 {n_univ}개 대학 3개년(2024~2026) 입결 & 2029학년도(현 고1) 맞춤형 통합 DB"
     ws["A1"].font = Font(name=FONT_NAME, size=15, bold=True, color="FFFFFF")
     ws["A1"].fill = PatternFill("solid", fgColor=NAVY)
     ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[1].height = 36
 
     ws.merge_cells("A2:O2")
-    ws["A2"] = "원칙: 대학 입학처 공식 PDF/통계 최우선 반영 + 대입정보포털 어디가(adiga.kr) 보완 | 서울 본캠퍼스 정원 내 일반전형 기준"
+    ws["A2"] = "원칙: 대학 입학처 공식 PDF/통계 최우선 반영 + 대입정보포털 어디가(adiga.kr) 보완 | 서울 본캠퍼스 및 단국대(죽전) 정원 내 일반전형 기준"
     ws["A2"].font = Font(name=FONT_NAME, size=9.5, italic=True, color="334155")
     ws["A2"].fill = PatternFill("solid", fgColor=LIGHT_BLUE)
     ws["A2"].alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[2].height = 22
 
     kpis = [
-        ("A4:C4", "A5:C5", "대상 대학 수", "=COUNTA(B8:B20)", '0"개교"'),
+        ("A4:C4", "A5:C5", "대상 대학 수", f"=COUNTA(B8:B{end_r})", '0"개교"'),
         ("D4:F4", "D5:F5", "총 수시 3개년 레코드", f"=COUNTA('02_수시_3개년DB(원본)'!B2:B{n_susi+1})", '#,##0"건"'),
         ("G4:I4", "G5:I5", "총 정시 3개년 레코드", f"=COUNTA('03_정시_3개년DB(원본)'!B2:B{n_jeongsi+1})", '#,##0"건"'),
-        ("J4:L4", "J5:L5", "대학별 고유 심화 지표", f"=COUNTA('07_대학별_고유심화DB'!A2:A{n_extra+1})", '#,##0"건"'),
-        ("M4:O4", "M5:O5", "2028 시행계획 원문 PDF", '=COUNTIF(M8:M20,"확보완료")&" / 13개교 (전 대학 완비)"', "@"),
+        ("J4:L4", "J5:L5", "대학별 고유 심화 지표", f"=COUNTA('07_대학별_고유심화DB'!A3:A{n_extra+2})", '#,##0"건"'),
+        ("M4:O4", "M5:O5", "2028 시행계획 원문 PDF", f'=COUNTIF(M8:M{end_r},"확보완료")&" / {n_univ}개교 (전 대학 완비)"', "@"),
     ]
     ws.row_dimensions[4].height = 20
     ws.row_dimensions[5].height = 28
@@ -289,7 +298,7 @@ def build_dashboard_sheet(ws, n_susi: int, n_jeongsi: int, n_extra: int, log_dat
     univ_logs = log_data.get("universities", {})
 
     for idx, u in enumerate(ALL_UNIVS, start=8):
-        batch = "Batch 1" if u in UNIV_BATCH_1 else "Batch 2"
+        batch = "Batch 1" if u in UNIV_BATCH_1 else ("Batch 2" if u in UNIV_BATCH_2 else "Batch 3")
         ul = univ_logs.get(u, {})
         has_pdf = "확보완료" if ul.get("has_2028_pdf") else "수동확인필요"
         status = ul.get("status", "완료")
@@ -339,16 +348,15 @@ def build_dashboard_sheet(ws, n_susi: int, n_jeongsi: int, n_extra: int, log_dat
                 cell.number_format = "#,##0"
                 cell.alignment = Alignment(horizontal="right", vertical="center")
 
-    tot_r = 21
     ws.cell(tot_r, 1, "합계")
-    ws.cell(tot_r, 2, "13개 대학 전체")
+    ws.cell(tot_r, 2, f"{n_univ}개 대학 전체")
     for c_i in range(3, 11):
         cl = get_column_letter(c_i)
-        ws.cell(tot_r, c_i, f"=SUM({cl}8:{cl}20)")
-    ws.cell(tot_r, 11, "=AVERAGE(K8:K20)")
-    ws.cell(tot_r, 12, "=SUM(L8:L20)")
-    ws.cell(tot_r, 13, '=COUNTIF(M8:M20,"확보완료")&"/13"')
-    ws.cell(tot_r, 14, '=COUNTIF(N8:N20,"완료")&"입학처/"&COUNTIF(N8:N20,"어디가완료")&"어디가"')
+        ws.cell(tot_r, c_i, f"=SUM({cl}8:{cl}{end_r})")
+    ws.cell(tot_r, 11, f"=AVERAGE(K8:K{end_r})")
+    ws.cell(tot_r, 12, f"=SUM(L8:L{end_r})")
+    ws.cell(tot_r, 13, f'=COUNTIF(M8:M{end_r},"확보완료")&"/{n_univ}"')
+    ws.cell(tot_r, 14, f'=COUNTIF(N8:N{end_r},"완료")&"입학처/"&COUNTIF(N8:N{end_r},"어디가완료")&"어디가"')
     ws.cell(tot_r, 15, "전 대학 3개년(2024~2026) 수시·정시·고유심화 + 2028 시행계획 PDF 완비")
     ws.row_dimensions[tot_r].height = 26
     for c_i in range(1, 16):
@@ -368,20 +376,20 @@ def build_dashboard_sheet(ws, n_susi: int, n_jeongsi: int, n_extra: int, log_dat
             cell.alignment = Alignment(horizontal="center", vertical="center")
 
     ws.conditional_formatting.add(
-        "N8:N20",
+        f"N8:N{end_r}",
         CellIsRule(operator="equal", formula=['"완료"'], fill=PatternFill("solid", fgColor="DCFCE7"), font=Font(name=FONT_NAME, bold=True, color="166534"))
     )
     ws.conditional_formatting.add(
-        "N8:N20",
+        f"N8:N{end_r}",
         CellIsRule(operator="equal", formula=['"어디가완료"'], fill=PatternFill("solid", fgColor="DBEAFE"), font=Font(name=FONT_NAME, bold=True, color="1E40AF"))
     )
 
-    ws.merge_cells("A23:O23")
-    ws["A23"] = "시트 구성 및 2029학년도(현 고1) 활용 가이드"
-    ws["A23"].font = Font(name=FONT_NAME, size=10.5, bold=True, color="FFFFFF")
-    ws["A23"].fill = PatternFill("solid", fgColor=TEAL_HEADER)
-    ws["A23"].alignment = Alignment(horizontal="left", vertical="center")
-    ws.row_dimensions[23].height = 24
+    ws.merge_cells(f"A{guide_r}:O{guide_r}")
+    ws[f"A{guide_r}"] = "시트 구성 및 2029학년도(현 고1) 활용 가이드"
+    ws[f"A{guide_r}"].font = Font(name=FONT_NAME, size=10.5, bold=True, color="FFFFFF")
+    ws[f"A{guide_r}"].fill = PatternFill("solid", fgColor=TEAL_HEADER)
+    ws[f"A{guide_r}"].alignment = Alignment(horizontal="left", vertical="center")
+    ws.row_dimensions[guide_r].height = 24
 
     guides = [
         "• [02_수시_3개년DB(원본)] (24컬럼): 교과·종합·논술의 경쟁률·충원율·실질경쟁률·수능최저충족률·내신등급·환산점수를 입학처 공식 자료 우선으로 수록했습니다.",
@@ -389,7 +397,7 @@ def build_dashboard_sheet(ws, n_susi: int, n_jeongsi: int, n_extra: int, log_dat
         "• [04_2029맞춤_비교시뮬레이터]: 정시 70%컷 공란 연도(예: 동국대 2025)는 입학처 상위 80% 평균으로 보완하고 AA열에 [백분위 기준]을 명시했습니다.",
         "• [05_2028개편_전형변화요약] & [07_대학별_고유심화DB]: 2028 개편 요약과 수학·탐구 선택비율, 표준편차, 2027 모집변동, 선발개요 등 대학별 심화 자료를 제공합니다.",
     ]
-    for g_i, g_txt in enumerate(guides, start=24):
+    for g_i, g_txt in enumerate(guides, start=guide_r + 1):
         ws.merge_cells(f"A{g_i}:O{g_i}")
         ws[f"A{g_i}"] = g_txt
         ws[f"A{g_i}"].font = Font(name=FONT_NAME, size=9.5)
@@ -796,7 +804,7 @@ def build_reform_2028_sheet(ws, reform_data: List[Dict[str, str]]):
     ws.views.sheetView[0].showGridLines = True
 
     ws.merge_cells("A1:G1")
-    ws["A1"] = "2028학년도 대학입학전형 시행계획 기반 — 서울 주요 13개 대학 핵심 개편 요약 (2029학년도 현 고1 직결)"
+    ws["A1"] = "2028학년도 대학입학전형 시행계획 기반 — 수도권 주요 22개 대학 핵심 개편 요약 (2029학년도 현 고1 직결)"
     ws["A1"].font = Font(name=FONT_NAME, size=13, bold=True, color="FFFFFF")
     ws["A1"].fill = PatternFill("solid", fgColor=NAVY)
     ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
@@ -976,7 +984,7 @@ def recalc_with_excel_com(xlsx_path: Path):
 
 def build_workbook(out_path: Path, recalc: bool = True):
     df_susi, df_jeongsi, df_extra = load_all_checkpoints()
-    reform_path = INTERMEDIATE_DIR / "2028_시행계획_13개교.json"
+    reform_path = INTERMEDIATE_DIR / "2028_시행계획_22개교.json"
     reform_data = json.loads(reform_path.read_text(encoding="utf-8")) if reform_path.exists() else []
     log_path = INTERMEDIATE_DIR / "collection_log.json"
     log_data = json.loads(log_path.read_text(encoding="utf-8")) if log_path.exists() else {}
@@ -1009,7 +1017,7 @@ def build_workbook(out_path: Path, recalc: bool = True):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--out", default=str(OUTPUT_DIR / "서울13개대학_3개년입결_2029맞춤DB.xlsx"))
+    parser.add_argument("--out", default=str(OUTPUT_DIR / "수도권22개대학_3개년입결_2029맞춤DB.xlsx"))
     parser.add_argument("--no-recalc", action="store_true")
     args = parser.parse_args()
     build_workbook(Path(args.out), recalc=not args.no_recalc)

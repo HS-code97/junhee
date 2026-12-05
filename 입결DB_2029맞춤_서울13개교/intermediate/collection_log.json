@@ -243,6 +243,45 @@
       "status": "완료",
       "missing_or_notes": "입학처 공식 반영 638건(82.6%) + 어디가 보완 | 고유심화지표 163건 수록"
     },
+    "이화여대": {
+      "url": "https://admission.ewha.ac.kr / https://www.adiga.kr",
+      "raw_files": [
+        "2024_2026_입시결과.pdf",
+        "2028_시행계획.pdf",
+        "adiga_2024_교과.html",
+        "adiga_2024_정시.html",
+        "adiga_2024_종합.html",
+        "adiga_2025_교과.html",
+        "adiga_2025_정시.html",
+        "adiga_2025_종합.html",
+        "adiga_2026_교과.html",
+        "adiga_2026_정시.html",
+        "adiga_2026_종합.html"
+      ],
+      "has_2028_pdf": true,
+      "susi_counts": {
+        "2024": 108,
+        "2025": 102,
+        "2026": 132
+      },
+      "susi_by_type": {
+        "교과": 124,
+        "종합": 218,
+        "논술": 0
+      },
+      "jeongsi_counts": {
+        "2024": 32,
+        "2025": 36,
+        "2026": 36
+      },
+      "official_susi_count": 256,
+      "official_jeongsi_count": 28,
+      "official_pct": 63.7,
+      "subject_pct_count": 30,
+      "extra_count": 0,
+      "status": "완료",
+      "missing_or_notes": "입학처 공식 반영 284건(63.7%) + 어디가 보완"
+    },
     "중앙대": {
       "url": "https://admission.cau.ac.kr / https://www.adiga.kr",
       "raw_files": [
@@ -530,6 +569,339 @@
       "extra_count": 0,
       "status": "어디가완료",
       "missing_or_notes": "어디가(adiga.kr) 공시 원천 반영 (입학처 별도 학과별 입결 PDF 미공개)"
+    },
+    "숙명여대": {
+      "url": "https://admission.sookmyung.ac.kr / https://www.adiga.kr",
+      "raw_files": [
+        "2024학년도_수시모집_전형_결과(홈페이지_공개용)_논술우수자전형.pdf",
+        "2024학년도_수시모집_전형_결과(홈페이지_공개용)_지역균형선발전형.pdf",
+        "2024학년도_수시모집_전형_결과(홈페이지_공개용)_학생부종합전형_2.pdf",
+        "2025학년도_수시모집_전형_결과_논술우수자전형.pdf",
+        "2025학년도_수시모집_전형_결과_숙명인재면접형_소프트웨어인재전형.pdf",
+        "2025학년도_수시모집_전형_결과_지역균형선발전형.pdf",
+        "2026학년도_수시모집_전형_결과_논술우수자전형_1.pdf",
+        "2026학년도_수시모집_전형_결과_숙명인재면접형_소프트웨어인재전형_6.pdf",
+        "2026학년도_수시모집_전형_결과_지역균형선발전형_1.pdf",
+        "2028_시행계획.pdf",
+        "adiga_2024_교과.html",
+        "adiga_2024_정시.html",
+        "adiga_2024_종합.html",
+        "adiga_2025_교과.html",
+        "adiga_2025_정시.html",
+        "adiga_2025_종합.html",
+        "adiga_2026_교과.html",
+        "adiga_2026_정시.html",
+        "adiga_2026_종합.html"
+      ],
+      "has_2028_pdf": true,
+      "susi_counts": {
+        "2024": 162,
+        "2025": 160,
+        "2026": 157
+      },
+      "susi_by_type": {
+        "교과": 124,
+        "종합": 197,
+        "논술": 114
+      },
+      "jeongsi_counts": {
+        "2024": 40,
+        "2025": 41,
+        "2026": 46
+      },
+      "official_susi_count": 355,
+      "official_jeongsi_count": 0,
+      "official_pct": 58.6,
+      "subject_pct_count": 45,
+      "extra_count": 355,
+      "status": "완료",
+      "missing_or_notes": "입학처 공식 반영 355건(58.6%) + 어디가 보완 | 고유심화지표 355건 수록"
+    },
+    "국민대": {
+      "url": "https://admission.kookmin.ac.kr / https://www.adiga.kr",
+      "raw_files": [
+        "2028_시행계획.pdf",
+        "adiga_2024_교과.html",
+        "adiga_2024_정시.html",
+        "adiga_2024_종합.html",
+        "adiga_2025_교과.html",
+        "adiga_2025_정시.html",
+        "adiga_2025_종합.html",
+        "adiga_2026_교과.html",
+        "adiga_2026_정시.html",
+        "adiga_2026_종합.html"
+      ],
+      "has_2028_pdf": true,
+      "susi_counts": {
+        "2024": 138,
+        "2025": 130,
+        "2026": 86
+      },
+      "susi_by_type": {
+        "교과": 128,
+        "종합": 226,
+        "논술": 0
+      },
+      "jeongsi_counts": {
+        "2024": 62,
+        "2025": 50,
+        "2026": 46
+      },
+      "official_susi_count": 0,
+      "official_jeongsi_count": 0,
+      "official_pct": 0.0,
+      "subject_pct_count": 39,
+      "extra_count": 0,
+      "status": "어디가완료",
+      "missing_or_notes": "어디가(adiga.kr) 공시 원천 반영 (입학처 별도 학과별 입결 PDF 미공개)"
+    },
+    "숭실대": {
+      "url": "https://iphak.ssu.ac.kr / https://www.adiga.kr",
+      "raw_files": [
+        "2024_수시_입시결과.pdf",
+        "2025_수시_입시결과.pdf",
+        "2026_수시_입시결과.pdf",
+        "2026_입시통계_요약.pdf",
+        "2028_시행계획.pdf",
+        "adiga_2024_교과.html",
+        "adiga_2024_정시.html",
+        "adiga_2024_종합.html",
+        "adiga_2025_교과.html",
+        "adiga_2025_정시.html",
+        "adiga_2025_종합.html",
+        "adiga_2026_교과.html",
+        "adiga_2026_정시.html",
+        "adiga_2026_종합.html"
+      ],
+      "has_2028_pdf": true,
+      "susi_counts": {
+        "2024": 92,
+        "2025": 88,
+        "2026": 128
+      },
+      "susi_by_type": {
+        "교과": 128,
+        "종합": 142,
+        "논술": 38
+      },
+      "jeongsi_counts": {
+        "2024": 43,
+        "2025": 42,
+        "2026": 43
+      },
+      "official_susi_count": 179,
+      "official_jeongsi_count": 92,
+      "official_pct": 62.2,
+      "subject_pct_count": 41,
+      "extra_count": 0,
+      "status": "완료",
+      "missing_or_notes": "입학처 공식 반영 271건(62.2%) + 어디가 보완"
+    },
+    "세종대": {
+      "url": "https://ipsi.sejong.ac.kr / https://www.adiga.kr",
+      "raw_files": [
+        "2028_시행계획.pdf",
+        "adiga_2024_교과.html",
+        "adiga_2024_정시.html",
+        "adiga_2024_종합.html",
+        "adiga_2025_교과.html",
+        "adiga_2025_정시.html",
+        "adiga_2025_종합.html",
+        "adiga_2026_교과.html",
+        "adiga_2026_정시.html",
+        "adiga_2026_종합.html"
+      ],
+      "has_2028_pdf": true,
+      "susi_counts": {
+        "2024": 113,
+        "2025": 120,
+        "2026": 125
+      },
+      "susi_by_type": {
+        "교과": 104,
+        "종합": 254,
+        "논술": 0
+      },
+      "jeongsi_counts": {
+        "2024": 14,
+        "2025": 44,
+        "2026": 29
+      },
+      "official_susi_count": 0,
+      "official_jeongsi_count": 0,
+      "official_pct": 0.0,
+      "subject_pct_count": 28,
+      "extra_count": 0,
+      "status": "어디가완료",
+      "missing_or_notes": "어디가(adiga.kr) 공시 원천 반영 (입학처 별도 학과별 입결 PDF 미공개)"
+    },
+    "단국대": {
+      "url": "https://ipsi.dankook.ac.kr/jukjeon/main.do / https://www.adiga.kr",
+      "raw_files": [
+        "2024_수시_입시결과.pdf",
+        "2024_정시_입시결과.pdf",
+        "2025_수시_입시결과.pdf",
+        "2025_정시_입시결과.pdf",
+        "2026_수시_입시결과.pdf",
+        "2026_정시_입시결과.pdf",
+        "2028_시행계획.pdf",
+        "adiga_2024_교과.html",
+        "adiga_2024_정시.html",
+        "adiga_2024_종합.html",
+        "adiga_2025_교과.html",
+        "adiga_2025_정시.html",
+        "adiga_2025_종합.html",
+        "adiga_2026_교과.html",
+        "adiga_2026_정시.html",
+        "adiga_2026_종합.html"
+      ],
+      "has_2028_pdf": true,
+      "susi_counts": {
+        "2024": 281,
+        "2025": 290,
+        "2026": 254
+      },
+      "susi_by_type": {
+        "교과": 91,
+        "종합": 187,
+        "논술": 87
+      },
+      "jeongsi_counts": {
+        "2024": 46,
+        "2025": 47,
+        "2026": 50
+      },
+      "official_susi_count": 637,
+      "official_jeongsi_count": 138,
+      "official_pct": 80.1,
+      "subject_pct_count": 37,
+      "extra_count": 87,
+      "status": "완료",
+      "missing_or_notes": "입학처 공식 반영 775건(80.1%) + 어디가 보완 | 고유심화지표 87건 수록"
+    },
+    "서울과기대": {
+      "url": "https://admission.seoultech.ac.kr / https://www.adiga.kr",
+      "raw_files": [
+        "2024_수시_입시결과.pdf",
+        "2024_정시_입시결과.pdf",
+        "2025_입시결과.pdf",
+        "2026_입시결과.pdf",
+        "2027_전형계획.pdf",
+        "2028_시행계획.pdf",
+        "adiga_2024_교과.html",
+        "adiga_2024_정시.html",
+        "adiga_2024_종합.html",
+        "adiga_2025_교과.html",
+        "adiga_2025_정시.html",
+        "adiga_2025_종합.html",
+        "adiga_2026_교과.html",
+        "adiga_2026_정시.html",
+        "adiga_2026_종합.html"
+      ],
+      "has_2028_pdf": true,
+      "susi_counts": {
+        "2024": 66,
+        "2025": 69,
+        "2026": 74
+      },
+      "susi_by_type": {
+        "교과": 103,
+        "종합": 106,
+        "논술": 0
+      },
+      "jeongsi_counts": {
+        "2024": 46,
+        "2025": 53,
+        "2026": 48
+      },
+      "official_susi_count": 160,
+      "official_jeongsi_count": 75,
+      "official_pct": 66.0,
+      "subject_pct_count": 42,
+      "extra_count": 0,
+      "status": "완료",
+      "missing_or_notes": "입학처 공식 반영 235건(66.0%) + 어디가 보완"
+    },
+    "아주대": {
+      "url": "https://www.iajou.ac.kr / https://www.adiga.kr",
+      "raw_files": [
+        "2024_수시_입시결과.pdf",
+        "2024_정시_입시결과.pdf",
+        "2025_입시결과.pdf",
+        "2026_입시결과.pdf",
+        "2028_시행계획.pdf",
+        "adiga_2024_교과.html",
+        "adiga_2024_정시.html",
+        "adiga_2024_종합.html",
+        "adiga_2025_교과.html",
+        "adiga_2025_정시.html",
+        "adiga_2025_종합.html",
+        "adiga_2026_교과.html",
+        "adiga_2026_정시.html",
+        "adiga_2026_종합.html"
+      ],
+      "has_2028_pdf": true,
+      "susi_counts": {
+        "2024": 79,
+        "2025": 68,
+        "2026": 70
+      },
+      "susi_by_type": {
+        "교과": 102,
+        "종합": 109,
+        "논술": 6
+      },
+      "jeongsi_counts": {
+        "2024": 44,
+        "2025": 37,
+        "2026": 37
+      },
+      "official_susi_count": 177,
+      "official_jeongsi_count": 106,
+      "official_pct": 84.5,
+      "subject_pct_count": 36,
+      "extra_count": 0,
+      "status": "완료",
+      "missing_or_notes": "입학처 공식 반영 283건(84.5%) + 어디가 보완"
+    },
+    "인하대": {
+      "url": "https://admission.inha.ac.kr / https://www.adiga.kr",
+      "raw_files": [
+        "2026_입시결과.pdf",
+        "2028_시행계획.pdf",
+        "adiga_2024_교과.html",
+        "adiga_2024_정시.html",
+        "adiga_2024_종합.html",
+        "adiga_2025_교과.html",
+        "adiga_2025_정시.html",
+        "adiga_2025_종합.html",
+        "adiga_2026_교과.html",
+        "adiga_2026_정시.html",
+        "adiga_2026_종합.html"
+      ],
+      "has_2028_pdf": true,
+      "susi_counts": {
+        "2024": 113,
+        "2025": 111,
+        "2026": 189
+      },
+      "susi_by_type": {
+        "교과": 162,
+        "종합": 213,
+        "논술": 38
+      },
+      "jeongsi_counts": {
+        "2024": 59,
+        "2025": 63,
+        "2026": 63
+      },
+      "official_susi_count": 189,
+      "official_jeongsi_count": 60,
+      "official_pct": 41.6,
+      "subject_pct_count": 63,
+      "extra_count": 0,
+      "status": "완료",
+      "missing_or_notes": "입학처 공식 반영 249건(41.6%) + 어디가 보완"
     }
   },
   "dept_mappings": [
@@ -595,6 +967,13 @@
       "표준모집단위명": "자유전공학부(서울)",
       "변동구분": "2025 신설(무전공)",
       "비고": "서울 본캠퍼스 필터 적용(글로벌캠퍼스 제외)"
+    },
+    {
+      "대학명": "단국대",
+      "원모집단위명": "죽전캠퍼스 전 모집단위 (퇴계혁신칼리지 등)",
+      "표준모집단위명": "단국대(죽전) 본교 기준 통일",
+      "변동구분": "캠퍼스 분리 원칙",
+      "비고": "천안캠퍼스(제2캠퍼스) 전형·입결 완전 제외"
     },
     {
       "대학명": "전대학 공통",

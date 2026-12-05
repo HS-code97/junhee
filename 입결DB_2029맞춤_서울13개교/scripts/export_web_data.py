@@ -20,6 +20,7 @@ from schema_utils import (
     ALL_UNIVS,
     UNIV_BATCH_1,
     UNIV_BATCH_2,
+    UNIV_BATCH_3,
     UNIV_FULL_NAMES,
     INTERMEDIATE_DIR,
     OUTPUT_DIR,
@@ -418,7 +419,7 @@ def main():
             "note": j_note_map.get(k_base, ""),
         })
 
-    reform_path = INTERMEDIATE_DIR / "2028_시행계획_13개교.json"
+    reform_path = INTERMEDIATE_DIR / "2028_시행계획_22개교.json"
     reform_data = json.loads(reform_path.read_text(encoding="utf-8")) if reform_path.exists() else []
     log_path = INTERMEDIATE_DIR / "collection_log.json"
     log_data = json.loads(log_path.read_text(encoding="utf-8")) if log_path.exists() else {}
@@ -434,7 +435,7 @@ def main():
         j25 = int(((df_jeongsi["대학명"] == u) & (df_jeongsi["학년도"] == 2025)).sum())
         j26 = int(((df_jeongsi["대학명"] == u) & (df_jeongsi["학년도"] == 2026)).sum())
         dashboard_rows.append({
-            "batch": "Batch 1" if u in UNIV_BATCH_1 else "Batch 2",
+            "batch": "Batch 1" if u in UNIV_BATCH_1 else ("Batch 2" if u in UNIV_BATCH_2 else "Batch 3"),
             "univ": u,
             "fullName": UNIV_FULL_NAMES.get(u, u),
             "s24": s24,
@@ -466,6 +467,7 @@ def main():
             "universities": ALL_UNIVS,
             "batch1": UNIV_BATCH_1,
             "batch2": UNIV_BATCH_2,
+            "batch3": UNIV_BATCH_3,
         },
         "dashboard": dashboard_rows,
         "reform2028": reform_data,
@@ -491,9 +493,12 @@ def main():
         json.dumps(log_data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
     )
 
-    xlsx_src = OUTPUT_DIR / "서울13개대학_3개년입결_2029맞춤DB.xlsx"
+    xlsx_src = OUTPUT_DIR / "수도권22개대학_3개년입결_2029맞춤DB.xlsx"
+    old_dl = DOWNLOAD_OUT_DIR / "seoul13_2029_admissions_db.xlsx"
+    if old_dl.exists():
+        old_dl.unlink()
     if xlsx_src.exists():
-        shutil.copy2(xlsx_src, DOWNLOAD_OUT_DIR / "seoul13_2029_admissions_db.xlsx")
+        shutil.copy2(xlsx_src, DOWNLOAD_OUT_DIR / "metro22_2029_admissions_db.xlsx")
 
     for fn in ["sim_meta_2029.json", "susi_raw.json", "jeongsi_raw.json", "univ_extra.json", "collection_log.json"]:
         p = DATA_OUT_DIR / fn

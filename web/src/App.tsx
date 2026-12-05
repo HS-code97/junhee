@@ -342,7 +342,7 @@ export const App: React.FC = () => {
             현 고1(2029학년도 대학 입학 예정) 대상 · 데이터 기준 및 안내
           </button>
           <p className="text-[11px] leading-relaxed text-[#7A748A]">
-            서울 주요 13개 대학 본캠퍼스 정원 내 일반전형 · 각 대학 입학처 공식 자료 및 대입정보포털 어디가(adiga.kr) 기반 · 최종 지원 시 반드시 각 대학 모집요강 원문을 확인하세요.
+            수도권 주요 22개 대학 본캠퍼스(단국대 죽전캠퍼스 포함) 정원 내 일반전형 · 각 대학 입학처 공식 자료 및 대입정보포털 어디가(adiga.kr) 기반 · 최종 지원 시 반드시 각 대학 모집요강 원문을 확인하세요.
           </p>
           <div className="pt-1">
             <a
@@ -351,7 +351,7 @@ export const App: React.FC = () => {
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#E6F5F2] px-3.5 py-2 text-xs font-extrabold text-[#1E6F64] ring-1 ring-[#C3E6DF] hover:bg-[#D6EFEA] transition"
             >
               <Download className="h-3.5 w-3.5 text-[#22746A]" />
-              원본 7시트 엑셀 파일(서울13개대학_3개년입결_2029맞춤DB.xlsx) 내려받기
+              원본 7시트 엑셀 파일({EXCEL_DOWNLOAD_FILENAME}) 내려받기
             </a>
           </div>
         </footer>

@@ -279,7 +279,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
               2029학년도 현 고1 맞춤 시뮬레이터
             </span>
             <h2 className="mt-1.5 text-[17px] sm:text-lg font-extrabold tracking-tight text-[#1F1B2C]">
-              내 성적으로 서울 13개교 한눈에 판정하기
+              내 성적으로 수도권 22개교 한눈에 판정하기
             </h2>
           </div>
           <div className="hidden sm:flex flex-col items-end text-right text-[11px] font-bold text-[#494459] tabular-nums">

@@ -216,7 +216,16 @@ export const UNIV_THEMES: Record<string, { badgeBg: string; badgeText: string; a
   건국대: NEUTRAL_UNIV_THEME,
   동국대: NEUTRAL_UNIV_THEME,
   홍익대: NEUTRAL_UNIV_THEME,
+  이화여대: NEUTRAL_UNIV_THEME,
+  숙명여대: NEUTRAL_UNIV_THEME,
+  국민대: NEUTRAL_UNIV_THEME,
+  숭실대: NEUTRAL_UNIV_THEME,
+  세종대: NEUTRAL_UNIV_THEME,
+  단국대: NEUTRAL_UNIV_THEME,
+  서울과기대: NEUTRAL_UNIV_THEME,
+  아주대: NEUTRAL_UNIV_THEME,
+  인하대: NEUTRAL_UNIV_THEME,
 };
 
-export const EXCEL_DOWNLOAD_URL = `${import.meta.env.BASE_URL}downloads/seoul13_2029_admissions_db.xlsx`;
-export const EXCEL_DOWNLOAD_FILENAME = '서울13개대학_3개년입결_2029맞춤DB.xlsx';
+export const EXCEL_DOWNLOAD_URL = `${import.meta.env.BASE_URL}downloads/metro22_2029_admissions_db.xlsx`;
+export const EXCEL_DOWNLOAD_FILENAME = '수도권22개대학_3개년입결_2029맞춤DB.xlsx';

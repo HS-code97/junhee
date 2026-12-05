@@ -107,7 +107,7 @@ export const Reform2028Tab: React.FC<Reform2028TabProps> = ({
               현 고1(2029학년도 대학 입학 예정) 직접 적용 구조
             </span>
             <h2 className="mt-1.5 text-lg font-extrabold tracking-tight text-[#1F1B2C]">
-              서울 13개 대학 2028학년도 전형 시행계획 핵심 변화
+              수도권 22개 대학 2028학년도 전형 시행계획 핵심 변화
             </h2>
             <p className="mt-1 text-xs font-medium text-[#4E4766] leading-relaxed">
               내신 5등급제 전환에 따른 교과 서류평가 확대, 정시 학생부 반영 신설, 통합수능 반영 변화와 현 고1 학생을 위한 대학별 준비 포인트를 정리했어요.
@@ -422,7 +422,7 @@ export const Reform2028Tab: React.FC<Reform2028TabProps> = ({
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             <div className="glass-card rounded-2xl p-3.5 text-center ring-1 ring-[#E6E4EE]">
               <div className="text-[11px] font-semibold text-[#7A748A]">대상 대학</div>
-              <div className="mt-1 text-lg font-extrabold text-[#1F1B2C]">13개교</div>
+              <div className="mt-1 text-lg font-extrabold text-[#1F1B2C]">{universities.length || 22}개교</div>
             </div>
             <div className="glass-card rounded-2xl p-3.5 text-center ring-1 ring-[#E6E4EE]">
               <div className="text-[11px] font-semibold text-[#7A748A]">수시 3개년 레코드</div>
