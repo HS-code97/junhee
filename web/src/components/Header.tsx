@@ -1,6 +1,5 @@
 import React from 'react';
-import { Compass, Download, Info, HelpCircle } from 'lucide-react';
-import { EXCEL_DOWNLOAD_FILENAME, EXCEL_DOWNLOAD_URL } from '../lib/simulatorEngine';
+import { Compass, Info, HelpCircle } from 'lucide-react';
 
 export type ActiveTab = 'sim' | 'susi' | 'jeongsi' | 'reform';
 
@@ -71,17 +70,6 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Right Actions — Restrained clean neutral pills */}
         <div className="flex shrink-0 items-center gap-1.5">
-          <a
-            href={EXCEL_DOWNLOAD_URL}
-            download={EXCEL_DOWNLOAD_FILENAME}
-            title="7시트 완성형 원본 엑셀(.xlsx) 내려받기"
-            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#E6F5F2] px-2.5 py-1.5 text-xs font-bold text-[#1E6F64] whitespace-nowrap ring-1 ring-[#C3E6DF] transition hover:bg-[#D6EFEA] active:scale-95"
-          >
-            <Download className="h-3.5 w-3.5 shrink-0 text-[#22746A]" />
-            <span className="hidden sm:inline">원본 엑셀</span>
-            <span className="sm:hidden">엑셀</span>
-          </a>
-
           <button
             type="button"
             onClick={onOpenDedication}

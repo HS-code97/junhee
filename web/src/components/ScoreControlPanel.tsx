@@ -168,12 +168,12 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ profile, o
                   {hasChanges ? '수정됨 · 조회 버튼을 눌러주세요' : '현재 조회 적용 중'}
                 </span>
               </div>
-              <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[#5F5A70] tabular-nums">
+              <div className="mt-1 flex flex-col gap-0.5 text-xs text-[#5F5A70] tabular-nums sm:mt-0.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2">
                 <span>
-                  수시 5등급 내신 <strong className="text-[#6350A8]">{profile.grade5.toFixed(2)}등급</strong>
-                  <span className="ml-1 text-[11px] text-[#7A748A]">(상위 {appliedCum.toFixed(1)}%)</span>
+                  수시 5등급 내신 <strong className="text-[#6350A8]">{profile.grade5.toFixed(2)}등급</strong>{' '}
+                  <span className="whitespace-nowrap text-[11px] text-[#7A748A]">(상위 {appliedCum.toFixed(1)}%)</span>
                 </span>
-                <span className="text-[#D4D1DF]">·</span>
+                <span className="hidden text-[#D4D1DF] sm:inline">·</span>
                 <span>
                   정시 모의 백분위 <strong className="text-[#22746A]">{profile.mockPct.toFixed(1)}</strong>
                 </span>

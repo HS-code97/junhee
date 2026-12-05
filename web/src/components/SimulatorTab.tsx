@@ -693,7 +693,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
                 {/* Numeric Metric Grid — Clean neutral box */}
                 <div className="mt-3 grid grid-cols-3 gap-2 rounded-2xl bg-[#F6F5FA] p-2.5 text-center tabular-nums">
                   <div>
-                    <div className="text-[10px] font-semibold text-[#686378]">3개년 70%컷(9등급)</div>
+                    <div className="text-[10px] font-semibold text-[#686378]">3개년 70%컷 평균(9등급)</div>
                     <div className="mt-0.5 text-sm font-extrabold text-[#1F1B2C]">
                       {r.avg !== null ? `${r.avg.toFixed(2)}등급` : '-'}
                     </div>

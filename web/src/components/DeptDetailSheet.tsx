@@ -360,7 +360,7 @@ export const DeptDetailSheet: React.FC<DeptDetailSheetProps> = ({
         {target.mode === 'susi' && target.sim && (
           <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl bg-[#F6F5FA] p-3 text-center ring-1 ring-[#E8E6F0]">
             <div>
-              <div className="text-[11px] font-semibold text-[#686378]">3개년 70%컷 (과거 9등급)</div>
+              <div className="text-[11px] font-semibold text-[#686378]">3개년 70%컷 평균 (과거 9등급)</div>
               <div className="mt-0.5 text-base font-extrabold text-[#1F1B2C] tabular-nums">
                 {fmt(target.sim.avg)}등급
               </div>

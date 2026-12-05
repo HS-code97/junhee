@@ -110,24 +110,19 @@ export const SusiDbTab: React.FC<SusiDbTabProps> = ({
   return (
     <div className="space-y-4">
       {/* Header Banner — Flat Solid Pastel Lavender */}
-      <div className="rounded-[24px] bg-[#E4DBFA] p-4.5 text-[#1F1B2C]">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <span className="inline-flex items-center gap-1 rounded-full bg-white/80 px-2.5 py-0.5 text-[10.5px] font-bold text-[#494459]">
-              <Sparkles className="h-3 w-3 text-[#D45D92]" />
-              엑셀 2번 시트 · 과거 9등급제 원천 데이터
-            </span>
-            <h2 className="mt-1.5 text-lg font-extrabold tracking-tight text-[#1F1B2C]">
-              수시 3개년(2024~2026) 입결 DB 조회
-            </h2>
-          </div>
-          <span className="shrink-0 whitespace-nowrap rounded-2xl bg-white/80 px-3 py-1.5 text-xs font-extrabold text-[#1F1B2C] tabular-nums">
+      <div className="rounded-[24px] bg-[#E4DBFA] p-4 text-[#1F1B2C]">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1 rounded-full bg-white/80 px-2.5 py-0.5 text-[10.5px] font-bold text-[#494459]">
+            <Sparkles className="h-3 w-3 text-[#D45D92]" />
+            엑셀 2번 시트 · 과거 9등급제 원천 데이터
+          </span>
+          <span className="shrink-0 whitespace-nowrap rounded-2xl bg-white/80 px-3 py-1 text-xs font-extrabold text-[#1F1B2C] tabular-nums">
             총 {rows.length.toLocaleString()}건
           </span>
         </div>
-        <p className="mt-1 text-xs font-medium text-[#4E4766]">
-          학생부교과 · 학생부종합 · 논술전형 공식 발표 수치 (과거 9등급제 기준 · 서울 본캠퍼스 일반전형)
-        </p>
+        <h2 className="mt-2 text-base sm:text-lg font-extrabold tracking-tight text-[#1F1B2C]">
+          수시 3개년(2024~2026) 입결 DB 조회
+        </h2>
       </div>
 
       {/* Filters */}
