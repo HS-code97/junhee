@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Sparkles,
   Info,
+  ArrowLeftRight,
 } from 'lucide-react';
 import type {
   JeongsiJudgment,
@@ -293,9 +294,18 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
         </p>
       </div>
 
-      {/* 1. Mode Switcher — High-contrast interactive segmented control */}
-      <div className="rounded-[20px] bg-[#EAE8F2] p-1.5 ring-1 ring-[#DFDCEB]">
-        <div className="grid grid-cols-2 gap-1.5" role="tablist" aria-label="전형 선택">
+      {/* 1. Mode Switcher — High-contrast 3D tactile segmented control */}
+      <div className="rounded-[22px] bg-[#EAE8F2] p-2 ring-1 ring-[#DCD8EA]">
+        <div className="mb-1.5 flex items-center justify-between px-1.5 text-[11px] font-bold text-[#5F5A70]">
+          <span className="inline-flex items-center gap-1">
+            <ArrowLeftRight className="h-3 w-3 text-[#6350A8]" />
+            전형 선택 (눌러서 전환)
+          </span>
+          <span className={mode === 'susi' ? 'text-[#C23B76]' : 'text-[#0E7D70]'}>
+            {mode === 'susi' ? '수시 선택됨' : '정시 선택됨'}
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-2.5" role="tablist" aria-label="전형 선택">
           <button
             type="button"
             role="tab"
@@ -305,17 +315,21 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
               setJudgmentFilter('전체');
               resetPage();
             }}
-            className={`cursor-pointer flex items-center justify-center gap-1.5 rounded-[14px] py-2.5 px-3 text-sm font-extrabold transition active:scale-[0.98] ${
+            className={`cursor-pointer flex items-center justify-center gap-1.5 rounded-[14px] py-2.5 px-2 sm:px-3 text-[13px] sm:text-sm font-extrabold whitespace-nowrap transition-all active:translate-y-[2px] active:border-b-[2px] ${
               mode === 'susi'
-                ? 'bg-[#1F1B2C] text-white shadow-sm ring-1 ring-[#1F1B2C]'
-                : 'bg-white text-[#494459] ring-1 ring-[#DCD9E8] shadow-2xs hover:bg-[#F8F7FC] hover:text-[#1F1B2C]'
+                ? '-translate-y-[1px] bg-gradient-to-b from-[#EB67A1] to-[#D44685] text-white border border-[#C93B7A] border-b-[4px] border-b-[#9B265A] shadow-[0_6px_14px_-3px_rgba(212,70,133,0.48),inset_0_1.5px_0_rgba(255,255,255,0.45)]'
+                : 'bg-gradient-to-b from-white to-[#F7F6FA] text-[#494459] border border-[#D6D2E4] border-b-[4px] border-b-[#C2BDD4] shadow-[0_2px_6px_-2px_rgba(31,27,44,0.12),inset_0_1px_0_rgba(255,255,255,0.9)] hover:to-white hover:text-[#1F1B2C]'
             }`}
           >
-            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#9B88D8]" />
+            {mode === 'susi' ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-white drop-shadow-xs" />
+            ) : (
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#D45D92]" />
+            )}
             <span>수시 맞춤 판정</span>
             <span
-              className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
-                mode === 'susi' ? 'bg-white/20 text-white' : 'bg-[#F2F1F7] text-[#5F5A70]'
+              className={`rounded-full px-1.5 sm:px-2 py-0.5 text-[10.5px] sm:text-[11px] font-bold tabular-nums ${
+                mode === 'susi' ? 'bg-white/25 text-white' : 'bg-[#EFEFF5] text-[#5F5A70]'
               }`}
             >
               {susiSim.length.toLocaleString()}
@@ -331,17 +345,21 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
               if (judgmentFilter === '참고(1등급내 경합)') setJudgmentFilter('전체');
               resetPage();
             }}
-            className={`cursor-pointer flex items-center justify-center gap-1.5 rounded-[14px] py-2.5 px-3 text-sm font-extrabold transition active:scale-[0.98] ${
+            className={`cursor-pointer flex items-center justify-center gap-1.5 rounded-[14px] py-2.5 px-2 sm:px-3 text-[13px] sm:text-sm font-extrabold whitespace-nowrap transition-all active:translate-y-[2px] active:border-b-[2px] ${
               mode === 'jeongsi'
-                ? 'bg-[#1F1B2C] text-white shadow-sm ring-1 ring-[#1F1B2C]'
-                : 'bg-white text-[#494459] ring-1 ring-[#DCD9E8] shadow-2xs hover:bg-[#F8F7FC] hover:text-[#1F1B2C]'
+                ? '-translate-y-[1px] bg-gradient-to-b from-[#20B2A0] to-[#148C7E] text-white border border-[#127D70] border-b-[4px] border-b-[#0B5C52] shadow-[0_6px_14px_-3px_rgba(20,140,126,0.48),inset_0_1.5px_0_rgba(255,255,255,0.45)]'
+                : 'bg-gradient-to-b from-white to-[#F7F6FA] text-[#494459] border border-[#D6D2E4] border-b-[4px] border-b-[#C2BDD4] shadow-[0_2px_6px_-2px_rgba(31,27,44,0.12),inset_0_1px_0_rgba(255,255,255,0.9)] hover:to-white hover:text-[#1F1B2C]'
             }`}
           >
-            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#3BA395]" />
+            {mode === 'jeongsi' ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-white drop-shadow-xs" />
+            ) : (
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#17998A]" />
+            )}
             <span>정시 맞춤 판정</span>
             <span
-              className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
-                mode === 'jeongsi' ? 'bg-white/20 text-white' : 'bg-[#F2F1F7] text-[#5F5A70]'
+              className={`rounded-full px-1.5 sm:px-2 py-0.5 text-[10.5px] sm:text-[11px] font-bold tabular-nums ${
+                mode === 'jeongsi' ? 'bg-white/25 text-white' : 'bg-[#EFEFF5] text-[#5F5A70]'
               }`}
             >
               {jeongsiSim.length.toLocaleString()}
