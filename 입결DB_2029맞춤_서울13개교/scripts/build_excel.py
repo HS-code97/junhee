@@ -1,14 +1,18 @@
 # -*- coding: utf-8 -*-
 """
-서울 주요 13개 대학 3개년 입결 & 2029학년도(현 고1) 맞춤형 6시트 완성 엑셀(.xlsx) 빌더
-- 재실행/자동병합 지원: ./intermediate/{대학명}_수시/정시_3개년.csv 를 읽어 최종 .xlsx 생성
-- 모든 수식은 표준 Excel 함수(IF, AND, OR, COUNTIFS, AVERAGEIFS, INDEX, MATCH 등)만 사용하여
-  버전/언어 무관하게 #NAME? 오류 0건 보장
+서울 주요 13개 대학 3개년 입결 & 2029학년도(현 고1) 맞춤형 7시트 완성 엑셀(.xlsx) 빌더
+- 원본 최우선 원칙: 입학처 공식 자료 + 어디가 보완 통합 DB
+- Sheet 1: 01_요약_대시보드 (입학처 반영률·과목별 백분위 현황 포함)
+- Sheet 2: 02_수시_3개년DB(원본) (24컬럼: 실질경쟁률·최저충족률·충원율·환산점수 포함)
+- Sheet 3: 03_정시_3개년DB(원본) (37컬럼: 환산점수 / 어디가 50·70 과목별 / 입학처 상위80%평균·표준편차 분리)
+- Sheet 4: 04_2029맞춤_비교시뮬레이터 (정시 70%컷 공란 연도 입학처 80%평균 보완 + 기준 표시)
+- Sheet 5: 05_2028개편_전형변화요약 (13개 대학 공식 2028 시행계획 기반)
+- Sheet 6: 06_수집로그_및_출처검증
+- Sheet 7: 07_대학별_고유심화DB (수학·탐구 선택비율, 표준편차, 2027 모집예고, 선발개요 등)
 """
 from __future__ import annotations
 import argparse
 import json
-import re
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
@@ -21,13 +25,15 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 from schema_utils import (
     ALL_UNIVS, UNIV_BATCH_1, BASE_DIR, INTERMEDIATE_DIR, OUTPUT_DIR,
-    SUSI_COLUMNS, JEONGSI_COLUMNS, REFORM_2028_COLUMNS, clean_str
+    SUSI_COLUMNS, JEONGSI_COLUMNS, REFORM_2028_COLUMNS, UNIV_EXTRA_COLUMNS, clean_str
 )
 
 # Color Palette (Executive Navy / Slate)
 NAVY = "1F4E78"
 DARK_SLATE = "2F5597"
 TEAL_HEADER = "1E6B7B"
+EMERALD_HEADER = "1B5E20"
+INDIGO_HEADER = "4338CA"
 SUB_HEADER = "D9E1F2"
 LIGHT_BLUE = "E9F1FB"
 LIGHT_YELLOW = "FFF8DC"
@@ -45,16 +51,11 @@ THIN_BORDER = Border(left=THIN_SIDE, right=THIN_SIDE, top=THIN_SIDE, bottom=THIN
 INPUT_BORDER = Border(left=MED_NAVY, right=MED_NAVY, top=MED_NAVY, bottom=MED_NAVY)
 
 
-def normalize_adm_for_sim(univ: str, adm: str) -> str:
-    """시뮬레이터 3개년 연동을 위한 세부전형명 구분자 정규화 (원본 DB는 건드리지 않음)"""
-    s = clean_str(adm)
-    if univ == "고려대":
-        # 2024 '학생부교과-학교추천' vs 2025/2026 '학생부교과:학교추천' 통일
-        s = s.replace("-", ":")
-    return s
+def col_letter(cols: List[str], name: str) -> str:
+    return get_column_letter(cols.index(name) + 1)
 
 
-def load_all_checkpoints() -> Tuple[pd.DataFrame, pd.DataFrame]:
+def load_all_checkpoints() -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     susi_frames = []
     jeongsi_frames = []
     for u in ALL_UNIVS:
@@ -68,33 +69,54 @@ def load_all_checkpoints() -> Tuple[pd.DataFrame, pd.DataFrame]:
     df_susi = pd.concat(susi_frames, ignore_index=True) if susi_frames else pd.DataFrame(columns=SUSI_COLUMNS)
     df_jeongsi = pd.concat(jeongsi_frames, ignore_index=True) if jeongsi_frames else pd.DataFrame(columns=JEONGSI_COLUMNS)
 
-    # Ensure exact column order and numeric types
+    for c in SUSI_COLUMNS:
+        if c not in df_susi.columns:
+            df_susi[c] = None
+    for c in JEONGSI_COLUMNS:
+        if c not in df_jeongsi.columns:
+            df_jeongsi[c] = None
+
     for col in ["학년도", "모집인원", "지원인원", "충원합격순위"]:
-        if col in df_susi.columns:
-            df_susi[col] = pd.to_numeric(df_susi[col], errors="coerce")
-        if col in df_jeongsi.columns:
-            df_jeongsi[col] = pd.to_numeric(df_jeongsi[col], errors="coerce")
+        df_susi[col] = pd.to_numeric(df_susi[col], errors="coerce")
+        df_jeongsi[col] = pd.to_numeric(df_jeongsi[col], errors="coerce")
 
-    for col in ["경쟁률", "최종등록자_50%컷(9등급)", "최종등록자_70%컷(9등급)", "평균등급", "최초합격컷"]:
-        if col in df_susi.columns:
-            df_susi[col] = pd.to_numeric(df_susi[col], errors="coerce")
+    susi_floats = [
+        "경쟁률", "최종등록자_50%컷(9등급)", "최종등록자_70%컷(9등급)", "평균등급", "최초합격컷",
+        "실질경쟁률", "수능최저충족률(%)", "충원율(%)", "학생부환산점수_50%컷", "학생부환산점수_70%컷", "최저등급(입학처)",
+    ]
+    for col in susi_floats:
+        df_susi[col] = pd.to_numeric(df_susi[col], errors="coerce")
 
-    for col in ["경쟁률", "대학환산점수_만점기준", "대학환산점수_50%컷", "대학환산점수_70%컷",
-                "국수탐_평균백분위_50%컷", "국수탐_평균백분위_70%컷", "영어_평균등급"]:
-        if col in df_jeongsi.columns:
-            df_jeongsi[col] = pd.to_numeric(df_jeongsi[col], errors="coerce")
+    jeongsi_floats = [
+        "경쟁률", "대학환산점수_만점기준", "대학환산점수_50%컷", "대학환산점수_70%컷",
+        "국수탐_평균백분위_50%컷", "국수탐_평균백분위_70%컷", "영어_평균등급",
+        "국어_50%컷", "수학_50%컷", "탐구_50%컷", "영어_50%컷", "한국사_50%컷",
+        "국어_70%컷", "수학_70%컷", "탐구_70%컷", "영어_70%컷", "한국사_70%컷",
+        "입학처_국어", "입학처_수학", "입학처_탐구", "입학처_평균백분위", "입학처_영어등급", "입학처_표준편차",
+    ]
+    for col in jeongsi_floats:
+        df_jeongsi[col] = pd.to_numeric(df_jeongsi[col], errors="coerce")
 
-    # Sort consistently by Univ order (Batch1 -> Batch2), Year desc, Type/Gun, Dept
     univ_order = {u: i for i, u in enumerate(ALL_UNIVS)}
     df_susi["_ord"] = df_susi["대학명"].map(univ_order).fillna(99)
-    df_susi = df_susi.sort_values(["_ord", "학년도", "전형유형", "세부전형명", "모집단위(학과)"],
-                                  ascending=[True, False, True, True, True]).drop(columns=["_ord"]).reset_index(drop=True)
+    df_susi = df_susi.sort_values(
+        ["_ord", "학년도", "전형유형", "세부전형명", "모집단위(학과)"],
+        ascending=[True, False, True, True, True],
+    ).drop(columns=["_ord"]).reset_index(drop=True)
 
     df_jeongsi["_ord"] = df_jeongsi["대학명"].map(univ_order).fillna(99)
-    df_jeongsi = df_jeongsi.sort_values(["_ord", "학년도", "모집군", "세부전형명", "모집단위(학과)"],
-                                        ascending=[True, False, True, True, True]).drop(columns=["_ord"]).reset_index(drop=True)
+    df_jeongsi = df_jeongsi.sort_values(
+        ["_ord", "학년도", "모집군", "세부전형명", "모집단위(학과)"],
+        ascending=[True, False, True, True, True],
+    ).drop(columns=["_ord"]).reset_index(drop=True)
 
-    return df_susi[SUSI_COLUMNS], df_jeongsi[JEONGSI_COLUMNS]
+    extra_path = INTERMEDIATE_DIR / "univ_extra.csv"
+    df_extra = pd.read_csv(extra_path, encoding="utf-8-sig") if extra_path.exists() else pd.DataFrame(columns=UNIV_EXTRA_COLUMNS)
+    for c in UNIV_EXTRA_COLUMNS:
+        if c not in df_extra.columns:
+            df_extra[c] = ""
+
+    return df_susi[SUSI_COLUMNS], df_jeongsi[JEONGSI_COLUMNS], df_extra[UNIV_EXTRA_COLUMNS]
 
 
 def style_header_row(ws, row_idx: int, max_col: int, fill_hex: str = NAVY, height: float = 28):
@@ -110,46 +132,58 @@ def style_header_row(ws, row_idx: int, max_col: int, fill_hex: str = NAVY, heigh
         cell.border = THIN_BORDER
 
 
-def autofit_columns(ws, min_width: int = 9, max_width: int = 42, extra: int = 3):
+def autofit_columns(ws, min_width: int = 9, max_width: int = 40, extra: int = 3):
     for col in ws.columns:
-        col_letter = get_column_letter(col[0].column)
+        col_l = get_column_letter(col[0].column)
         max_len = 0
-        for cell in col[:200]:  # Sample first 200 rows for speed
+        for cell in col[:220]:
             val = cell.value
             if val is None:
                 continue
             s = str(val)
             if s.startswith("="):
                 continue
-            # Count Korean characters as ~1.8 width
             line_max = max((sum(1.8 if ord(ch) > 127 else 1.0 for ch in ln) for ln in s.splitlines()), default=0)
             if line_max > max_len:
                 max_len = line_max
-        ws.column_dimensions[col_letter].width = max(min_width, min(max_width, int(max_len) + extra))
+        ws.column_dimensions[col_l].width = max(min_width, min(max_width, int(max_len) + extra))
 
 
 def write_raw_db_sheet(ws, df: pd.DataFrame, kind: str):
-    """Sheet 2 (수시 원본) & Sheet 3 (정시 원본) 생성"""
+    """Sheet 2 (수시 원본 24컬럼) & Sheet 3 (정시 원본 37컬럼) 생성"""
     cols = list(df.columns)
     ws.append(cols)
-    style_header_row(ws, 1, len(cols), fill_hex=NAVY if kind == "수시" else DARK_SLATE, height=30)
+    style_header_row(ws, 1, len(cols), fill_hex=NAVY if kind == "수시" else DARK_SLATE, height=32)
 
-    # For 정시, distinguish 환산점수 (L~N) vs 국수탐 백분위 (O~Q) header fills clearly
-    if kind == "정시":
-        conv_fill = PatternFill("solid", fgColor="2B6CB0")
-        pct_fill = PatternFill("solid", fgColor="1E6B7B")
-        for c_idx in [12, 13, 14]:
-            ws.cell(1, c_idx).fill = conv_fill
-        for c_idx in [15, 16, 17]:
-            ws.cell(1, c_idx).fill = pct_fill
+    if kind == "수시":
+        # 실질경쟁률·충족률·충원율·환산점수·최저등급 강조
+        for cname in ["실질경쟁률", "수능최저충족률(%)", "충원율(%)"]:
+            ws.cell(1, cols.index(cname) + 1).fill = PatternFill("solid", fgColor=TEAL_HEADER)
+        for cname in ["학생부환산점수_50%컷", "학생부환산점수_70%컷", "최저등급(입학처)"]:
+            ws.cell(1, cols.index(cname) + 1).fill = PatternFill("solid", fgColor=EMERALD_HEADER)
+    else:
+        for cname in ["대학환산점수_만점기준", "대학환산점수_50%컷", "대학환산점수_70%컷"]:
+            ws.cell(1, cols.index(cname) + 1).fill = PatternFill("solid", fgColor="2B6CB0")
+        for cname in ["국수탐_평균백분위_50%컷", "국수탐_평균백분위_70%컷", "영어_평균등급"]:
+            ws.cell(1, cols.index(cname) + 1).fill = PatternFill("solid", fgColor=TEAL_HEADER)
+        for cname in ["국어_50%컷", "수학_50%컷", "탐구_50%컷", "영어_50%컷", "한국사_50%컷"]:
+            ws.cell(1, cols.index(cname) + 1).fill = PatternFill("solid", fgColor="3B82F6")
+        for cname in ["국어_70%컷", "수학_70%컷", "탐구_70%컷", "영어_70%컷", "한국사_70%컷"]:
+            ws.cell(1, cols.index(cname) + 1).fill = PatternFill("solid", fgColor=INDIGO_HEADER)
+        for cname in ["입학처_백분위기준", "입학처_국어", "입학처_수학", "입학처_탐구", "입학처_평균백분위", "입학처_영어등급", "입학처_표준편차"]:
+            ws.cell(1, cols.index(cname) + 1).fill = PatternFill("solid", fgColor=EMERALD_HEADER)
 
     int_cols = {"학년도", "모집인원", "지원인원", "충원합격순위"}
     float_cols = {
         "경쟁률", "최종등록자_50%컷(9등급)", "최종등록자_70%컷(9등급)", "평균등급", "최초합격컷",
+        "실질경쟁률", "수능최저충족률(%)", "충원율(%)", "학생부환산점수_50%컷", "학생부환산점수_70%컷", "최저등급(입학처)",
         "대학환산점수_만점기준", "대학환산점수_50%컷", "대학환산점수_70%컷",
         "국수탐_평균백분위_50%컷", "국수탐_평균백분위_70%컷", "영어_평균등급",
+        "국어_50%컷", "수학_50%컷", "탐구_50%컷", "영어_50%컷", "한국사_50%컷",
+        "국어_70%컷", "수학_70%컷", "탐구_70%컷", "영어_70%컷", "한국사_70%컷",
+        "입학처_국어", "입학처_수학", "입학처_탐구", "입학처_평균백분위", "입학처_영어등급", "입학처_표준편차",
     }
-    center_cols = {"학년도", "대학명", "전형유형", "모집군", "계열", "출처구분"}
+    center_cols = {"학년도", "대학명", "전형유형", "모집군", "계열", "출처구분", "입학처_백분위기준"}
 
     font_body = Font(name=FONT_NAME, size=9.5)
     zebra_fill = PatternFill("solid", fgColor=ZEBRA_BG)
@@ -179,44 +213,43 @@ def write_raw_db_sheet(ws, df: pd.DataFrame, kind: str):
                 cell.number_format = "0" if c_name == "학년도" else "#,##0"
                 cell.alignment = Alignment(horizontal="center" if c_name == "학년도" else "right", vertical="center")
             elif c_name in float_cols:
-                cell.number_format = "0.00"
+                cell.number_format = "0.0" if c_name in ("수능최저충족률(%)", "충원율(%)") else "0.00"
                 cell.alignment = Alignment(horizontal="right", vertical="center")
             elif c_name in center_cols:
                 cell.alignment = Alignment(horizontal="center", vertical="center")
             else:
                 cell.alignment = Alignment(horizontal="left", vertical="center")
 
-    ws.freeze_panes = "A2"
+    ws.freeze_panes = "G2"
     ws.auto_filter.ref = f"A1:{get_column_letter(len(cols))}{len(records) + 1}"
-    autofit_columns(ws, min_width=9, max_width=36)
+    autofit_columns(ws, min_width=9, max_width=34)
     ws.views.sheetView[0].showGridLines = True
 
 
-def build_dashboard_sheet(ws, n_susi: int, n_jeongsi: int, log_data: Dict[str, Any]):
-    """Sheet 1: 01_요약_대시보드"""
+def build_dashboard_sheet(ws, n_susi: int, n_jeongsi: int, n_extra: int, log_data: Dict[str, Any]):
+    """Sheet 1: 01_요약_대시보드 (15컬럼: 입학처 반영비율 + 과목별 백분위 현황 포함)"""
     ws.views.sheetView[0].showGridLines = True
 
-    # Title Banner
-    ws.merge_cells("A1:M1")
+    ws.merge_cells("A1:O1")
     ws["A1"] = "서울 주요 13개 대학 3개년(2024~2026) 입결 & 2029학년도(현 고1) 맞춤형 통합 DB"
     ws["A1"].font = Font(name=FONT_NAME, size=15, bold=True, color="FFFFFF")
     ws["A1"].fill = PatternFill("solid", fgColor=NAVY)
     ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[1].height = 36
 
-    ws.merge_cells("A2:M2")
-    ws["A2"] = "기준 범위: 서울 본캠퍼스(경희대 서울+국제 및 중앙대 본교 통합 공시분 포함) 정원 내 일반전형 | 출처: 각 대학 입학처 공식 PDF + 대입정보포털 어디가(adiga.kr)"
+    ws.merge_cells("A2:O2")
+    ws["A2"] = "원칙: 대학 입학처 공식 PDF/통계 최우선 반영 + 대입정보포털 어디가(adiga.kr) 보완 | 서울 본캠퍼스 정원 내 일반전형 기준"
     ws["A2"].font = Font(name=FONT_NAME, size=9.5, italic=True, color="334155")
     ws["A2"].fill = PatternFill("solid", fgColor=LIGHT_BLUE)
     ws["A2"].alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[2].height = 22
 
-    # KPI Cards (Row 4-5)
     kpis = [
         ("A4:C4", "A5:C5", "대상 대학 수", "=COUNTA(B8:B20)", '0"개교"'),
         ("D4:F4", "D5:F5", "총 수시 3개년 레코드", f"=COUNTA('02_수시_3개년DB(원본)'!B2:B{n_susi+1})", '#,##0"건"'),
         ("G4:I4", "G5:I5", "총 정시 3개년 레코드", f"=COUNTA('03_정시_3개년DB(원본)'!B2:B{n_jeongsi+1})", '#,##0"건"'),
-        ("J4:M4", "J5:M5", "2028 시행계획 원문 PDF 확보", '=COUNTIF(K8:K20,"확보완료")&" / 13개교 (전 대학 요약 완료)"', "@"),
+        ("J4:L4", "J5:L5", "대학별 고유 심화 지표", f"=COUNTA('07_대학별_고유심화DB'!A2:A{n_extra+1})", '#,##0"건"'),
+        ("M4:O4", "M5:O5", "2028 시행계획 원문 PDF", '=COUNTIF(M8:M20,"확보완료")&" / 13개교 (전 대학 완비)"', "@"),
     ]
     ws.row_dimensions[4].height = 20
     ws.row_dimensions[5].height = 28
@@ -235,26 +268,31 @@ def build_dashboard_sheet(ws, n_susi: int, n_jeongsi: int, log_data: Dict[str, A
         ws[val_tl].alignment = Alignment(horizontal="center", vertical="center")
         ws[val_tl].number_format = num_fmt
 
-    # Coverage Table Header (Row 7)
     headers = [
         "배치", "대학명",
         "수시 2024", "수시 2025", "수시 2026", "수시 합계",
         "정시 2024", "정시 2025", "정시 2026", "정시 합계",
-        "2028 시행계획 PDF", "수집 상태", "비고 / 특이사항"
+        "입학처 공식\n반영률(%)", "정시 과목별\n백분위(건)",
+        "2028 시행계획 PDF", "수집 상태", "비고 / 출처 검증 요약"
     ]
     for c_i, h in enumerate(headers, start=1):
         ws.cell(7, c_i, h)
-    style_header_row(ws, 7, len(headers), fill_hex=NAVY, height=28)
+    style_header_row(ws, 7, len(headers), fill_hex=NAVY, height=30)
 
     susi_end = n_susi + 1
     jeongsi_end = n_jeongsi + 1
+    s_src_col = col_letter(SUSI_COLUMNS, "출처구분")
+    j_src_col = col_letter(JEONGSI_COLUMNS, "출처구분")
+    j_k70_col = col_letter(JEONGSI_COLUMNS, "국어_70%컷")
+    j_offk_col = col_letter(JEONGSI_COLUMNS, "입학처_국어")
+
     univ_logs = log_data.get("universities", {})
 
     for idx, u in enumerate(ALL_UNIVS, start=8):
         batch = "Batch 1" if u in UNIV_BATCH_1 else "Batch 2"
         ul = univ_logs.get(u, {})
         has_pdf = "확보완료" if ul.get("has_2028_pdf") else "수동확인필요"
-        status = ul.get("status", "부분완료")
+        status = ul.get("status", "완료")
         notes = ul.get("missing_or_notes", "")
 
         ws.cell(idx, 1, batch)
@@ -267,65 +305,78 @@ def build_dashboard_sheet(ws, n_susi: int, n_jeongsi: int, log_data: Dict[str, A
         ws.cell(idx, 8, f"=COUNTIFS('03_정시_3개년DB(원본)'!$B$2:$B${jeongsi_end},$B{idx},'03_정시_3개년DB(원본)'!$A$2:$A${jeongsi_end},2025)")
         ws.cell(idx, 9, f"=COUNTIFS('03_정시_3개년DB(원본)'!$B$2:$B${jeongsi_end},$B{idx},'03_정시_3개년DB(원본)'!$A$2:$A${jeongsi_end},2026)")
         ws.cell(idx, 10, f"=SUM(G{idx}:I{idx})")
-        ws.cell(idx, 11, has_pdf)
-        ws.cell(idx, 12, status)
-        ws.cell(idx, 13, notes)
+        ws.cell(
+            idx, 11,
+            f'=IF(F{idx}+J{idx}=0,0,'
+            f'(COUNTIFS(\'02_수시_3개년DB(원본)\'!$B$2:$B${susi_end},$B{idx},\'02_수시_3개년DB(원본)\'!${s_src_col}$2:${s_src_col}${susi_end},"*입학처*")'
+            f'+COUNTIFS(\'03_정시_3개년DB(원본)\'!$B$2:$B${jeongsi_end},$B{idx},\'03_정시_3개년DB(원본)\'!${j_src_col}$2:${j_src_col}${jeongsi_end},"*입학처*"))'
+            f'/(F{idx}+J{idx})*100)'
+        )
+        ws.cell(
+            idx, 12,
+            f'=COUNTIFS(\'03_정시_3개년DB(원본)\'!$B$2:$B${jeongsi_end},$B{idx},\'03_정시_3개년DB(원본)\'!${j_k70_col}$2:${j_k70_col}${jeongsi_end},">0")'
+            f'+COUNTIFS(\'03_정시_3개년DB(원본)\'!$B$2:$B${jeongsi_end},$B{idx},\'03_정시_3개년DB(원본)\'!${j_k70_col}$2:${j_k70_col}${jeongsi_end},"",\'03_정시_3개년DB(원본)\'!${j_offk_col}$2:${j_offk_col}${jeongsi_end},">0")'
+        )
+        ws.cell(idx, 13, has_pdf)
+        ws.cell(idx, 14, status)
+        ws.cell(idx, 15, notes)
 
         ws.row_dimensions[idx].height = 24
-        for c_i in range(1, 14):
+        for c_i in range(1, 16):
             cell = ws.cell(idx, c_i)
-            cell.font = Font(name=FONT_NAME, size=9.5, bold=(c_i in (2, 6, 10)))
+            cell.font = Font(name=FONT_NAME, size=9.5, bold=(c_i in (2, 6, 10, 11)))
             cell.border = THIN_BORDER
             if idx % 2 == 1:
                 cell.fill = PatternFill("solid", fgColor=ZEBRA_BG)
-            if c_i in (1, 2, 11, 12):
+            if c_i in (1, 2, 13, 14):
                 cell.alignment = Alignment(horizontal="center", vertical="center")
-            elif c_i == 13:
+            elif c_i == 15:
                 cell.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+            elif c_i == 11:
+                cell.number_format = "0.0"
+                cell.alignment = Alignment(horizontal="right", vertical="center")
             else:
                 cell.number_format = "#,##0"
                 cell.alignment = Alignment(horizontal="right", vertical="center")
 
-    # Total Row (Row 21)
     tot_r = 21
     ws.cell(tot_r, 1, "합계")
     ws.cell(tot_r, 2, "13개 대학 전체")
     for c_i in range(3, 11):
-        col_l = get_column_letter(c_i)
-        ws.cell(tot_r, c_i, f"=SUM({col_l}8:{col_l}20)")
-    ws.cell(tot_r, 11, '=COUNTIF(K8:K20,"확보완료")&"/13"')
-    ws.cell(tot_r, 12, '=COUNTIF(L8:L20,"완료")&"완료/"&COUNTIF(L8:L20,"*부분*")&"부분"')
-    ws.cell(tot_r, 13, "전 대학 3개년(2024~2026) 교과·종합·정시 확보 완료 (서울대 교과·논술 미운영)")
+        cl = get_column_letter(c_i)
+        ws.cell(tot_r, c_i, f"=SUM({cl}8:{cl}20)")
+    ws.cell(tot_r, 11, "=AVERAGE(K8:K20)")
+    ws.cell(tot_r, 12, "=SUM(L8:L20)")
+    ws.cell(tot_r, 13, '=COUNTIF(M8:M20,"확보완료")&"/13"')
+    ws.cell(tot_r, 14, '=COUNTIF(N8:N20,"완료")&"입학처/"&COUNTIF(N8:N20,"어디가완료")&"어디가"')
+    ws.cell(tot_r, 15, "전 대학 3개년(2024~2026) 수시·정시·고유심화 + 2028 시행계획 PDF 완비")
     ws.row_dimensions[tot_r].height = 26
-    for c_i in range(1, 14):
+    for c_i in range(1, 16):
         cell = ws.cell(tot_r, c_i)
         cell.font = Font(name=FONT_NAME, size=10, bold=True, color=NAVY)
         cell.fill = PatternFill("solid", fgColor=SUB_HEADER)
         cell.border = THIN_BORDER
-        if c_i in range(3, 11):
+        if c_i == 11:
+            cell.number_format = "0.0"
+            cell.alignment = Alignment(horizontal="right", vertical="center")
+        elif c_i in range(3, 11) or c_i == 12:
             cell.number_format = "#,##0"
             cell.alignment = Alignment(horizontal="right", vertical="center")
-        elif c_i == 13:
+        elif c_i == 15:
             cell.alignment = Alignment(horizontal="left", vertical="center")
         else:
             cell.alignment = Alignment(horizontal="center", vertical="center")
 
-    # Conditional formatting for status column L8:L20
     ws.conditional_formatting.add(
-        "L8:L20",
+        "N8:N20",
         CellIsRule(operator="equal", formula=['"완료"'], fill=PatternFill("solid", fgColor="DCFCE7"), font=Font(name=FONT_NAME, bold=True, color="166534"))
     )
     ws.conditional_formatting.add(
-        "L8:L20",
-        CellIsRule(operator="equal", formula=['"부분완료"'], fill=PatternFill("solid", fgColor="FEF9C3"), font=Font(name=FONT_NAME, bold=True, color="854D0E"))
-    )
-    ws.conditional_formatting.add(
-        "L8:L20",
-        CellIsRule(operator="equal", formula=['"부분완료(수동확인필요)"'], fill=PatternFill("solid", fgColor="FFEDD5"), font=Font(name=FONT_NAME, bold=True, color="9A3412"))
+        "N8:N20",
+        CellIsRule(operator="equal", formula=['"어디가완료"'], fill=PatternFill("solid", fgColor="DBEAFE"), font=Font(name=FONT_NAME, bold=True, color="1E40AF"))
     )
 
-    # Usage Guide Box (Row 23-27)
-    ws.merge_cells("A23:M23")
+    ws.merge_cells("A23:O23")
     ws["A23"] = "시트 구성 및 2029학년도(현 고1) 활용 가이드"
     ws["A23"].font = Font(name=FONT_NAME, size=10.5, bold=True, color="FFFFFF")
     ws["A23"].fill = PatternFill("solid", fgColor=TEAL_HEADER)
@@ -333,27 +384,26 @@ def build_dashboard_sheet(ws, n_susi: int, n_jeongsi: int, log_data: Dict[str, A
     ws.row_dimensions[23].height = 24
 
     guides = [
-        "• [02_수시_3개년DB(원본)] & [03_정시_3개년DB(원본)]: 2024~2026학년도 공식 입결 원천 데이터(가공 없음). 정시는 대학환산점수와 국수탐 백분위를 엄격히 분리했습니다.",
-        "• [04_2029맞춤_비교시뮬레이터]: 상단 파란 입력칸에 현 고1 학생의 [5등급제 내신 평균], [추정 상위 누적 백분위(%) - 선택], [모의고사 국수탐 평균 백분위]를 입력하면 전 대학·학과별 판정이 자동 계산됩니다.",
-        "• [05_2028개편_전형변화요약]: 2029학년도 현 고1에 직접 적용되는 2028 대입개편(내신 5등급제·통합수능) 각 대학 공식 시행계획 핵심 변화와 준비 포인트를 정리했습니다.",
-        "• [06_수집로그_및_출처검증]: 대학별 원천 파일 목록, 누락/OCR 검증 항목, 무전공·학과 통폐합 매핑 내역 및 수동 파일 추가 후 자동 재병합 방법을 안내합니다.",
+        "• [02_수시_3개년DB(원본)] (24컬럼): 교과·종합·논술의 경쟁률·충원율·실질경쟁률·수능최저충족률·내신등급·환산점수를 입학처 공식 자료 우선으로 수록했습니다.",
+        "• [03_정시_3개년DB(원본)] (37컬럼): 환산점수 / 어디가 50·70% 과목별 백분위 / 입학처 상위 80% 평균(국·수·탐·영·표준편차)을 기준별로 엄격 분리해 수록했습니다.",
+        "• [04_2029맞춤_비교시뮬레이터]: 정시 70%컷 공란 연도(예: 동국대 2025)는 입학처 상위 80% 평균으로 보완하고 AA열에 [백분위 기준]을 명시했습니다.",
+        "• [05_2028개편_전형변화요약] & [07_대학별_고유심화DB]: 2028 개편 요약과 수학·탐구 선택비율, 표준편차, 2027 모집변동, 선발개요 등 대학별 심화 자료를 제공합니다.",
     ]
     for g_i, g_txt in enumerate(guides, start=24):
-        ws.merge_cells(f"A{g_i}:M{g_i}")
+        ws.merge_cells(f"A{g_i}:O{g_i}")
         ws[f"A{g_i}"] = g_txt
         ws[f"A{g_i}"].font = Font(name=FONT_NAME, size=9.5)
         ws[f"A{g_i}"].alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
         ws.row_dimensions[g_i].height = 22
 
-    # Column widths
-    widths = {1: 10, 2: 13, 3: 11, 4: 11, 5: 11, 6: 11, 7: 11, 8: 11, 9: 11, 10: 11, 11: 17, 12: 20, 13: 54}
+    widths = {1: 10, 2: 12, 3: 10, 4: 10, 5: 10, 6: 10, 7: 10, 8: 10, 9: 10, 10: 10, 11: 13, 12: 13, 13: 16, 14: 13, 15: 50}
     for col_i, w in widths.items():
         ws.column_dimensions[get_column_letter(col_i)].width = w
     ws.freeze_panes = "A8"
 
 
 def build_simulator_sheet(ws, df_susi: pd.DataFrame, df_jeongsi: pd.DataFrame):
-    """Sheet 4: 04_2029맞춤_비교시뮬레이터 (현 고1 5등급제 + 통합수능 맞춤형)"""
+    """Sheet 4: 04_2029맞춤_비교시뮬레이터 (현 고1 5등급제 + 통합수능 맞춤형, 70%컷 + 입학처 80%평균 보완)"""
     ws.views.sheetView[0].showGridLines = True
 
     n_susi = len(df_susi)
@@ -361,25 +411,20 @@ def build_simulator_sheet(ws, df_susi: pd.DataFrame, df_jeongsi: pd.DataFrame):
     s_end = n_susi + 1
     j_end = n_jeongsi + 1
 
-    # Row 1: Main Banner
-    ws.merge_cells("A1:Z1")
+    ws.merge_cells("A1:AA1")
     ws["A1"] = "2029학년도(현 고1: 내신 5등급제 + 통합수능) 맞춤형 수시·정시 비교 시뮬레이터"
     ws["A1"].font = Font(name=FONT_NAME, size=14, bold=True, color="FFFFFF")
     ws["A1"].fill = PatternFill("solid", fgColor=NAVY)
     ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[1].height = 34
 
-    # Row 2: Mandatory 2028 Integrated CSAT Warning Banner
-    ws.merge_cells("A2:Z2")
-    ws["A2"] = "※ 2028 통합수능 개편으로 과거 환산점수 직접 비교 불가 — 정시는 3개년 국수탐 평균 백분위(70% 컷) 기준 상대 위치 참고용입니다. 수시는 5등급제 1등급(상위 10%) 내 변별력이 핵심이므로 [추정 상위 누적 백분위(%)]를 입력하면 정밀 판정되며, 미입력 시 1등급 경합 구간은 [참고(1등급내 경합)]으로 표기됩니다."
+    ws.merge_cells("A2:AA2")
+    ws["A2"] = "※ 정시는 3개년 국수탐 평균 백분위(70%컷) 기준이며, 어디가 70%컷 미공시 연도(예: 동국대 2025)는 입학처 공식 [상위 80% 평균]으로 보완하고 AA열에 기준을 명시했습니다. 수시는 [추정 상위 누적 백분위(%)] 입력 시 1등급 내 정밀 판정됩니다."
     ws["A2"].font = Font(name=FONT_NAME, size=9.5, bold=True, color=WARN_TEXT)
     ws["A2"].fill = PatternFill("solid", fgColor=WARN_BG)
     ws["A2"].alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
     ws.row_dimensions[2].height = 28
 
-    # ============================================================
-    # TOP-LEFT: 현 고1 학생 성적 입력부 (A4:N9)
-    # ============================================================
     ws.merge_cells("A4:F4")
     ws["A4"] = "① 현 고1 학생 성적 입력부 (파란 셀 입력)"
     ws["A4"].font = Font(name=FONT_NAME, size=10.5, bold=True, color="FFFFFF")
@@ -400,7 +445,7 @@ def build_simulator_sheet(ws, df_susi: pd.DataFrame, df_jeongsi: pd.DataFrame):
          '=IF(ISNUMBER(D6),"직접 입력 백분위 우선 적용","5등급제 내신 구간 중앙 보간 자동 적용")', "@"),
         (7, "③ 모의고사 국수탐 평균 백분위 (0~100)", 94.0, "0.0", "수시 판정 기준 (요구% - 학생%)",
          "안정(+2.0%p↑) / 적정(-1.0~+2.0%p) / 소신(-4.0~-1.0%p) / 상향(-4.0%p↓)", "@"),
-        (8, "④ 희망 계열 (전체/인문/자연/자유전공/예체능)", "전체", "@", "정시 판정 기준 (학생백분위 - 70%컷)",
+        (8, "④ 희망 계열 (전체/인문/자연/자유전공/예체능)", "전체", "@", "정시 판정 기준 (학생백분위 - 기준컷)",
          "안정(+1.5↑) / 적정(-0.5~+1.5) / 소신(-2.5~-0.5) / 상향(-2.5↓)", "@"),
         (9, "⑤ 희망 전형유형 (전체/교과/종합/논술)", "전체", "@", "1등급내 경합 조건",
          "추정 백분위 미입력 & 학생 5등급<1.5 & 학과 요구%≤10% → 참고(1등급내 경합)", "@"),
@@ -437,7 +482,6 @@ def build_simulator_sheet(ws, df_susi: pd.DataFrame, df_jeongsi: pd.DataFrame):
         for cc in range(8, 15):
             ws.cell(r_i, cc).border = THIN_BORDER
 
-    # Dropdown validations for 희망 계열 & 희망 전형유형
     dv_track = DataValidation(type="list", formula1='"전체,인문,자연,자유전공,예체능"', allow_blank=False)
     dv_type = DataValidation(type="list", formula1='"전체,교과,종합,논술"', allow_blank=False)
     ws.add_data_validation(dv_track)
@@ -445,9 +489,7 @@ def build_simulator_sheet(ws, df_susi: pd.DataFrame, df_jeongsi: pd.DataFrame):
     dv_track.add("D8")
     dv_type.add("D9")
 
-    # ============================================================
-    # TOP-RIGHT: 9등급제 ↔ 5등급제 ↔ 누적 백분위(%) 대조 환산표 (P4:Y14)
-    # ============================================================
+    # Lookup Tables (P4:X14)
     ws.merge_cells("P4:S4")
     ws["P4"] = "9등급제 누적 백분위 환산표"
     ws["P4"].font = Font(name=FONT_NAME, size=10, bold=True, color="FFFFFF")
@@ -487,9 +529,7 @@ def build_simulator_sheet(ws, df_susi: pd.DataFrame, df_jeongsi: pd.DataFrame):
             cell.border = THIN_BORDER
             cell.number_format = "0" if c_i < 19 else "0.0"
 
-    g5_table = [
-        (1, 0, 10, 5.0), (2, 10, 34, 22.0), (3, 34, 66, 50.0), (4, 66, 90, 78.0), (5, 90, 100, 95.0),
-    ]
+    g5_table = [(1, 0, 10, 5.0), (2, 10, 34, 22.0), (3, 34, 66, 50.0), (4, 66, 90, 78.0), (5, 90, 100, 95.0)]
     for offset, (g, st, en, mid) in enumerate(g5_table):
         rr = 6 + offset
         for c_i, v in zip([21, 22, 23, 24], [g, st, en, mid]):
@@ -499,17 +539,14 @@ def build_simulator_sheet(ws, df_susi: pd.DataFrame, df_jeongsi: pd.DataFrame):
             cell.border = THIN_BORDER
             cell.number_format = "0" if c_i < 24 else "0.0"
 
-    # Note under 5-grade table (U11:X14)
     ws.merge_cells("U11:X14")
-    ws["U11"] = "※ 환산 원리:\n9등급 소수 컷을 구간 중앙값 선형 보간으로 상위 누적 백분위(%) 환산 후 5등급제 구간(10/34/66/90/100%)에 대조합니다.\n(예: 9등급 1.50 → 상위 4.8% = 5등급 1등급 중반)"
+    ws["U11"] = "※ 환산 원리:\n9등급 소수 컷을 구간 중앙값 선형 보간으로 상위 누적 백분위(%) 환산 후 5등급제 구간(10/34/66/90/100%)에 대조합니다."
     ws["U11"].font = Font(name=FONT_NAME, size=8.5, color="334155")
     ws["U11"].fill = PatternFill("solid", fgColor=LIGHT_YELLOW)
     ws["U11"].alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
     ws["U11"].border = THIN_BORDER
 
-    # ============================================================
     # SECTION A (LEFT A16:N...): 수시 비교 시뮬레이터
-    # ============================================================
     ws.merge_cells("A15:N15")
     ws["A15"] = "▶ [수시 비교 영역] 대학·전형·표준모집단위별 3개년 70% 컷(9등급) → 5등급제/누적백분위 환산 및 자동 판정"
     ws["A15"].font = Font(name=FONT_NAME, size=10.5, bold=True, color="FFFFFF")
@@ -527,21 +564,21 @@ def build_simulator_sheet(ws, df_susi: pd.DataFrame, df_jeongsi: pd.DataFrame):
         ws.cell(16, c_i, h)
     style_header_row(ws, 16, len(susi_headers), fill_hex=DARK_SLATE, height=30)
 
-    # Deduplicate unique (대학명, 전형유형, 세부전형명, 계열, 표준모집단위명) with at least one 70% cut
-    susi_work = df_susi.copy()
-    susi_work["_has_cut"] = susi_work["최종등록자_70%컷(9등급)"].notna()
-    # Keep rows that have a 70% cut in at least one year
+    s_sheet = "'02_수시_3개년DB(원본)'"
+    s_c70_col = col_letter(SUSI_COLUMNS, "최종등록자_70%컷(9등급)")
+    s_u_col = col_letter(SUSI_COLUMNS, "대학명")
+    s_adm_col = col_letter(SUSI_COLUMNS, "세부전형명")
+    s_sd_col = col_letter(SUSI_COLUMNS, "표준모집단위명(3개년추적용)")
+    s_yr_col = col_letter(SUSI_COLUMNS, "학년도")
+
     key_cols = ["대학명", "전형유형", "세부전형명", "계열", "표준모집단위명(3개년추적용)"]
     susi_keys = (
-        susi_work[susi_work["_has_cut"]]
+        df_susi[df_susi["최종등록자_70%컷(9등급)"].notna()]
         .drop_duplicates(subset=key_cols)[key_cols]
         .reset_index(drop=True)
     )
 
-    s_sheet = "'02_수시_3개년DB(원본)'"
-    font_s = Font(name=FONT_NAME, size=9)
     zebra_fill = PatternFill("solid", fgColor=ZEBRA_BG)
-
     for idx, row in susi_keys.iterrows():
         r = 17 + idx
         ws.cell(r, 1, row["대학명"])
@@ -550,21 +587,17 @@ def build_simulator_sheet(ws, df_susi: pd.DataFrame, df_jeongsi: pd.DataFrame):
         ws.cell(r, 4, row["계열"])
         ws.cell(r, 5, row["표준모집단위명(3개년추적용)"])
 
-        # Bounded AVERAGEIFS guarded by COUNTIFS (zero #DIV/0!)
         for c_i, yr in [(6, 2024), (7, 2025), (8, 2026)]:
             crit = (
-                f"{s_sheet}!$B$2:$B${s_end},$A{r},"
-                f"{s_sheet}!$D$2:$D${s_end},$C{r},"
-                f"{s_sheet}!$G$2:$G${s_end},$E{r},"
-                f"{s_sheet}!$A$2:$A${s_end},{yr},"
-                f'{s_sheet}!$M$2:$M${s_end},">0"'
+                f"{s_sheet}!${s_u_col}$2:${s_u_col}${s_end},$A{r},"
+                f"{s_sheet}!${s_adm_col}$2:${s_adm_col}${s_end},$C{r},"
+                f"{s_sheet}!${s_sd_col}$2:${s_sd_col}${s_end},$E{r},"
+                f"{s_sheet}!${s_yr_col}$2:${s_yr_col}${s_end},{yr},"
+                f'{s_sheet}!${s_c70_col}$2:${s_c70_col}${s_end},">0"'
             )
-            ws.cell(r, c_i, f'=IF(COUNTIFS({crit})=0,"",AVERAGEIFS({s_sheet}!$M$2:$M${s_end},{crit}))')
+            ws.cell(r, c_i, f'=IF(COUNTIFS({crit})=0,"",AVERAGEIFS({s_sheet}!${s_c70_col}$2:${s_c70_col}${s_end},{crit}))')
 
-        # Col I (9): 3개년 평균 70%컷
         ws.cell(r, 9, f'=IF(COUNT(F{r}:H{r})=0,"",AVERAGE(F{r}:H{r}))')
-
-        # Col J (10): 3개년 추이 (lower grade = higher cutoff = 상승)
         ws.cell(
             r, 10,
             f'=IF(AND(ISNUMBER(F{r}),ISNUMBER(H{r})),'
@@ -572,8 +605,6 @@ def build_simulator_sheet(ws, df_susi: pd.DataFrame, df_jeongsi: pd.DataFrame):
             f'IF(H{r}-F{r}>0.05,"▼하락(+"&TEXT(H{r}-F{r},"0.00")&")","─유지("&TEXT(H{r}-F{r},"0.00")&")")),'
             f'IF(AND(ISNUMBER(G{r}),ISNUMBER(H{r})),"25→26("&TEXT(H{r}-G{r},"+0.00;-0.00;0.00")&")","단일연도"))'
         )
-
-        # Col K (11): 요구 상위 누적 백분위(%) via piecewise linear interpolation on $P$6:$S$14
         ws.cell(
             r, 11,
             f'=IF(NOT(ISNUMBER(I{r})),"",'
@@ -582,8 +613,6 @@ def build_simulator_sheet(ws, df_susi: pd.DataFrame, df_jeongsi: pd.DataFrame):
             f'+(I{r}-INDEX($P$6:$P$14,MATCH(I{r},$P$6:$P$14,1)))'
             f'*(INDEX($S$6:$S$14,MATCH(I{r},$P$6:$P$14,1)+1)-INDEX($S$6:$S$14,MATCH(I{r},$P$6:$P$14,1))))))'
         )
-
-        # Col L (12): 5등급제 환산 구간
         ws.cell(
             r, 12,
             f'=IF(NOT(ISNUMBER(K{r})),"",'
@@ -592,11 +621,7 @@ def build_simulator_sheet(ws, df_susi: pd.DataFrame, df_jeongsi: pd.DataFrame):
             f'IF(K{r}<=66,"3등급 ("&TEXT(K{r},"0.0")&"%)",'
             f'IF(K{r}<=90,"4등급 ("&TEXT(K{r},"0.0")&"%)","5등급 ("&TEXT(K{r},"0.0")&"%)")))))'
         )
-
-        # Col M (13): 희망필터 일치
         ws.cell(r, 13, f'=IF(AND(OR($D$8="전체",D{r}=$D$8),OR($D$9="전체",B{r}=$D$9)),"★일치","-")')
-
-        # Col N (14): 2029 맞춤 판정
         ws.cell(
             r, 14,
             f'=IF(NOT(ISNUMBER(K{r})),"참고(컷미공개)",'
@@ -625,8 +650,6 @@ def build_simulator_sheet(ws, df_susi: pd.DataFrame, df_jeongsi: pd.DataFrame):
                 cell.alignment = Alignment(horizontal="left", vertical="center")
 
     susi_sim_end = 16 + len(susi_keys)
-
-    # Conditional formatting on 수시 판정 N17:N{susi_sim_end}
     cf_rules_susi = [
         ('"안정"', "DCFCE7", "166534"),
         ('"적정"', "DBEAFE", "1E40AF"),
@@ -642,19 +665,17 @@ def build_simulator_sheet(ws, df_susi: pd.DataFrame, df_jeongsi: pd.DataFrame):
                        font=Font(name=FONT_NAME, size=9, bold=True, color=fg))
         )
 
-    # ============================================================
-    # SECTION B (RIGHT P15:Z...): 정시 비교 시뮬레이터 (국수탐 백분위 70% 기준)
-    # ============================================================
-    ws.merge_cells("P15:Z15")
-    ws["P15"] = "▶ [정시 비교 영역] 2028 통합수능 대비 3개년 국수탐 평균 백분위(70% 컷) 기준 상대 위치 시뮬레이터"
+    # SECTION B (RIGHT P15:AA...): 정시 비교 시뮬레이터 (70%컷 + 입학처 80%평균 보완)
+    ws.merge_cells("P15:AA15")
+    ws["P15"] = "▶ [정시 비교 영역] 3개년 국수탐 평균 백분위(70%컷 우선, 공란 연도 입학처 80%평균 보완)"
     ws["P15"].font = Font(name=FONT_NAME, size=10.5, bold=True, color="FFFFFF")
     ws["P15"].fill = PatternFill("solid", fgColor=TEAL_HEADER)
     ws["P15"].alignment = Alignment(horizontal="left", vertical="center")
 
     jeongsi_headers = [
         "대학명", "모집군", "세부전형명", "계열", "표준모집단위명",
-        "2024\n백분위70%", "2025\n백분위70%", "2026\n백분위70%", "3개년 평균\n백분위70%",
-        "3개년 추이\n(24→26)", "2029 정시 판정"
+        "2024\n백분위", "2025\n백분위", "2026\n백분위", "3개년 평균\n백분위",
+        "3개년 추이\n(24→26)", "2029 정시 판정", "백분위 기준"
     ]
     for offset, h in enumerate(jeongsi_headers):
         c_i = 16 + offset
@@ -664,16 +685,23 @@ def build_simulator_sheet(ws, df_susi: pd.DataFrame, df_jeongsi: pd.DataFrame):
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         cell.border = THIN_BORDER
 
-    j_work = df_jeongsi.copy()
-    j_work["_has_pct"] = j_work["국수탐_평균백분위_70%컷"].notna()
+    j_sheet = "'03_정시_3개년DB(원본)'"
+    j_u_col = col_letter(JEONGSI_COLUMNS, "대학명")
+    j_gun_col = col_letter(JEONGSI_COLUMNS, "모집군")
+    j_adm_col = col_letter(JEONGSI_COLUMNS, "세부전형명")
+    j_sd_col = col_letter(JEONGSI_COLUMNS, "표준모집단위명(3개년추적용)")
+    j_yr_col = col_letter(JEONGSI_COLUMNS, "학년도")
+    j_p70_col = col_letter(JEONGSI_COLUMNS, "국수탐_평균백분위_70%컷")
+    j_off_col = col_letter(JEONGSI_COLUMNS, "입학처_평균백분위")
+
     j_key_cols = ["대학명", "모집군", "세부전형명", "계열", "표준모집단위명(3개년추적용)"]
+    j_has_any = df_jeongsi["국수탐_평균백분위_70%컷"].notna() | df_jeongsi["입학처_평균백분위"].notna()
     j_keys = (
-        j_work[j_work["_has_pct"]]
+        df_jeongsi[j_has_any]
         .drop_duplicates(subset=j_key_cols)[j_key_cols]
         .reset_index(drop=True)
     )
 
-    j_sheet = "'03_정시_3개년DB(원본)'"
     for idx, row in j_keys.iterrows():
         r = 17 + idx
         ws.cell(r, 16, row["대학명"])
@@ -682,21 +710,27 @@ def build_simulator_sheet(ws, df_susi: pd.DataFrame, df_jeongsi: pd.DataFrame):
         ws.cell(r, 19, row["계열"])
         ws.cell(r, 20, row["표준모집단위명(3개년추적용)"])
 
+        p70_checks = []
+        fb_checks = []
         for c_i, yr in [(21, 2024), (22, 2025), (23, 2026)]:
-            crit = (
-                f"{j_sheet}!$B$2:$B${j_end},$P{r},"
-                f"{j_sheet}!$C$2:$C${j_end},$Q{r},"
-                f"{j_sheet}!$D$2:$D${j_end},$R{r},"
-                f"{j_sheet}!$G$2:$G${j_end},$T{r},"
-                f"{j_sheet}!$A$2:$A${j_end},{yr},"
-                f'{j_sheet}!$P$2:$P${j_end},">0"'
+            crit_base = (
+                f"{j_sheet}!${j_u_col}$2:${j_u_col}${j_end},$P{r},"
+                f"{j_sheet}!${j_gun_col}$2:${j_gun_col}${j_end},$Q{r},"
+                f"{j_sheet}!${j_adm_col}$2:${j_adm_col}${j_end},$R{r},"
+                f"{j_sheet}!${j_sd_col}$2:${j_sd_col}${j_end},$T{r},"
+                f"{j_sheet}!${j_yr_col}$2:${j_yr_col}${j_end},{yr},"
             )
-            ws.cell(r, c_i, f'=IF(COUNTIFS({crit})=0,"",AVERAGEIFS({j_sheet}!$P$2:$P${j_end},{crit}))')
+            crit_p70 = f'{crit_base}{j_sheet}!${j_p70_col}$2:${j_p70_col}${j_end},">0"'
+            crit_off = f'{crit_base}{j_sheet}!${j_off_col}$2:${j_off_col}${j_end},">0"'
+            ws.cell(
+                r, c_i,
+                f'=IF(COUNTIFS({crit_p70})>0,AVERAGEIFS({j_sheet}!${j_p70_col}$2:${j_p70_col}${j_end},{crit_p70}),'
+                f'IF(COUNTIFS({crit_off})>0,AVERAGEIFS({j_sheet}!${j_off_col}$2:${j_off_col}${j_end},{crit_off}),""))'
+            )
+            p70_checks.append(f"IF(COUNTIFS({crit_p70})>0,1,0)")
+            fb_checks.append(f"IF(AND(COUNTIFS({crit_p70})=0,COUNTIFS({crit_off})>0),1,0)")
 
-        # Col X (24): 3개년 평균 백분위 70%
         ws.cell(r, 24, f'=IF(COUNT(U{r}:W{r})=0,"",AVERAGE(U{r}:W{r}))')
-
-        # Col Y (25): 3개년 추이 (higher percentile = 상승)
         ws.cell(
             r, 25,
             f'=IF(AND(ISNUMBER(U{r}),ISNUMBER(W{r})),'
@@ -704,8 +738,6 @@ def build_simulator_sheet(ws, df_susi: pd.DataFrame, df_jeongsi: pd.DataFrame):
             f'IF(W{r}-U{r}<-0.5,"▼하락("&TEXT(W{r}-U{r},"0.0")&")","─유지("&TEXT(W{r}-U{r},"0.0")&")")),'
             f'IF(AND(ISNUMBER(V{r}),ISNUMBER(W{r})),"25→26("&TEXT(W{r}-V{r},"+0.0;-0.0;0.0")&")","단일연도"))'
         )
-
-        # Col Z (26): 2029 정시 판정 (student mock pct $D$7 vs 3yr avg X{r})
         ws.cell(
             r, 26,
             f'=IF(NOT(ISNUMBER(X{r})),"참고(미공개)",'
@@ -713,15 +745,22 @@ def build_simulator_sheet(ws, df_susi: pd.DataFrame, df_jeongsi: pd.DataFrame):
             f'IF($D$7-X{r}>=-0.5,"적정",'
             f'IF($D$7-X{r}>=-2.5,"소신","상향"))))'
         )
+        # Col AA (27): 백분위 기준 (classic IF + COUNTIFS only)
+        c70_sum = "+".join(p70_checks)
+        cfb_sum = "+".join(fb_checks)
+        ws.cell(
+            r, 27,
+            f'=IF(({cfb_sum})=0,"70%컷",IF(({c70_sum})>0,"70%컷+80%평균보완","입학처80%평균"))'
+        )
 
         is_z = (r % 2 == 0)
-        for c_i in range(16, 27):
+        for c_i in range(16, 28):
             cell = ws.cell(r, c_i)
             cell.font = Font(name=FONT_NAME, size=9, bold=(c_i in (24, 26)))
             cell.border = THIN_BORDER
             if is_z:
                 cell.fill = zebra_fill
-            if c_i in (16, 17, 19, 25, 26):
+            if c_i in (16, 17, 19, 25, 26, 27):
                 cell.alignment = Alignment(horizontal="center", vertical="center")
             elif c_i in (21, 22, 23, 24):
                 cell.number_format = "0.00"
@@ -738,13 +777,12 @@ def build_simulator_sheet(ws, df_susi: pd.DataFrame, df_jeongsi: pd.DataFrame):
                        font=Font(name=FONT_NAME, size=9, bold=True, color=fg))
         )
 
-    # Set clean column widths
     col_w = {
         1: 11, 2: 8, 3: 24, 4: 9, 5: 22,
         6: 9, 7: 9, 8: 9, 9: 10.5, 10: 14, 11: 11, 12: 15, 13: 9, 14: 17,
-        15: 3,  # visual spacer column O
+        15: 3,
         16: 11, 17: 7, 18: 22, 19: 9, 20: 22,
-        21: 10, 22: 10, 23: 10, 24: 11, 25: 13, 26: 14,
+        21: 10, 22: 10, 23: 10, 24: 11, 25: 13, 26: 14, 27: 17,
     }
     for ci, w in col_w.items():
         ws.column_dimensions[get_column_letter(ci)].width = w
@@ -802,8 +840,7 @@ def build_log_sheet(ws, log_data: Dict[str, Any]):
     ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[1].height = 32
 
-    # Table 1: 대학별 수집 로그
-    h1 = ["대학명", "탐색 공식 URL", "아카이빙 원본 파일 (./raw_data/{대학명}/)", "2028 PDF", "수시 건수(24/25/26)", "정시 건수(24/25/26)", "누락 연도·전형 및 검증 사유"]
+    h1 = ["대학명", "탐색 공식 URL", "아카이빙 원본 파일 (./raw_data/{대학명}/)", "2028 PDF", "수시 건수(24/25/26)", "정시 건수(24/25/26)", "출처 검증 및 특이사항"]
     for ci, h in enumerate(h1, start=1):
         ws.cell(3, ci, h)
     style_header_row(ws, 3, len(h1), fill_hex=DARK_SLATE, height=26)
@@ -826,7 +863,7 @@ def build_log_sheet(ws, log_data: Dict[str, Any]):
             j_str,
             ul.get("missing_or_notes", ""),
         ]
-        ws.row_dimensions[r].height = 46
+        ws.row_dimensions[r].height = 48
         for ci, v in enumerate(vals, start=1):
             cell = ws.cell(r, ci, v)
             cell.font = Font(name=FONT_NAME, size=9, bold=(ci == 1))
@@ -836,7 +873,6 @@ def build_log_sheet(ws, log_data: Dict[str, Any]):
             cell.alignment = Alignment(horizontal="center" if ci in (1, 4, 5, 6) else "left", vertical="center", wrap_text=True)
         r += 1
 
-    # Table 2: 학과명 통폐합 & 신설 무전공 매핑 내역
     r += 1
     ws.merge_cells(f"A{r}:G{r}")
     ws[f"A{r}"] = "학과명 통폐합 · 신설 자유전공(무전공) 3개년 추적 매핑 내역"
@@ -868,45 +904,84 @@ def build_log_sheet(ws, log_data: Dict[str, Any]):
             cell.alignment = Alignment(horizontal="center" if ci in (1, 4) else "left", vertical="center", wrap_text=True)
         r += 1
 
-    # Table 3: 수동 보완 및 자동 재병합 가이드
-    r += 1
-    ws.merge_cells(f"A{r}:G{r}")
-    ws[f"A{r}"] = "수동 보완 파일 추가 및 자동 재병합 가이드 (재실행 방법)"
-    ws[f"A{r}"].font = Font(name=FONT_NAME, size=10.5, bold=True, color="FFFFFF")
-    ws[f"A{r}"].fill = PatternFill("solid", fgColor=NAVY)
-    ws[f"A{r}"].alignment = Alignment(horizontal="left", vertical="center")
-    ws.row_dimensions[r].height = 24
-    r += 1
-
-    guide_lines = [
-        "1. 수동확인필요(예: 한양대·중앙대 2028 시행계획 PDF 또는 타 대학 논술 입결 PDF/CSV) 원본 파일을 ./입결DB_2029맞춤_서울13개교/raw_data/{대학명}/ 폴더에 저장합니다.",
-        "2. CSV 체크포인트에 직접 행을 보완할 경우 ./intermediate/{대학명}_수시_3개년.csv 또는 {대학명}_정시_3개년.csv (UTF-8-SIG)에 동일 스키마로 행을 추가합니다.",
-        "3. 터미널에서 아래 명령어를 실행하면 기존 체크포인트 및 신규 원본이 자동 병합되어 6시트 엑셀이 무결하게 재생성됩니다:",
-        "   python ./입결DB_2029맞춤_서울13개교/scripts/enrich_and_standardize.py && python ./입결DB_2029맞춤_서울13개교/scripts/build_excel.py",
-    ]
-    for gl in guide_lines:
-        ws.merge_cells(f"A{r}:G{r}")
-        ws[f"A{r}"] = gl
-        ws[f"A{r}"].font = Font(name=FONT_NAME, size=9.5, bold=("python " in gl))
-        ws[f"A{r}"].alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
-        ws.row_dimensions[r].height = 22
-        r += 1
-
-    widths = {1: 13, 2: 34, 3: 44, 4: 16, 5: 18, 6: 18, 7: 44}
+    widths = {1: 13, 2: 34, 3: 48, 4: 16, 5: 18, 6: 18, 7: 48}
     for ci, w in widths.items():
         ws.column_dimensions[get_column_letter(ci)].width = w
     ws.freeze_panes = "A4"
 
 
-def build_workbook(out_path: Path):
-    df_susi, df_jeongsi = load_all_checkpoints()
+def build_univ_extra_sheet(ws, df_extra: pd.DataFrame):
+    """Sheet 7: 07_대학별_고유심화DB (선택과목 비율, 표준편차, 2027 모집예고, 전형요약 등)"""
+    ws.views.sheetView[0].showGridLines = True
+
+    ws.merge_cells("A1:J1")
+    ws["A1"] = "대학별 고유 심화 입결 DB — 수학·탐구 선택과목 비율, 백분위 표준편차, 2027 모집예고, 전형별 선발개요"
+    ws["A1"].font = Font(name=FONT_NAME, size=12.5, bold=True, color="FFFFFF")
+    ws["A1"].fill = PatternFill("solid", fgColor=EMERALD_HEADER)
+    ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[1].height = 30
+
+    cols = list(df_extra.columns)
+    for c_i, col_name in enumerate(cols, start=1):
+        ws.cell(2, c_i, col_name)
+    style_header_row(ws, 2, len(cols), fill_hex=TEAL_HEADER, height=26)
+
+    font_body = Font(name=FONT_NAME, size=9.5)
+    zebra_fill = PatternFill("solid", fgColor=ZEBRA_BG)
+
+    for r_i, rec in enumerate(df_extra.to_dict(orient="records"), start=3):
+        vals = [None if pd.isna(rec.get(c)) else rec.get(c) for c in cols]
+        ws.append(vals)
+        is_z = (r_i % 2 == 0)
+        for c_i in range(1, len(cols) + 1):
+            cell = ws.cell(r_i, c_i)
+            cell.font = font_body
+            cell.border = THIN_BORDER
+            if is_z:
+                cell.fill = zebra_fill
+            cell.alignment = Alignment(
+                horizontal="center" if c_i in (1, 2, 3, 6, 9) else ("right" if c_i == 8 and isinstance(vals[7], (int, float)) else "left"),
+                vertical="center",
+            )
+
+    ws.freeze_panes = "A3"
+    ws.auto_filter.ref = f"A2:J{max(2, len(df_extra) + 2)}"
+    autofit_columns(ws, min_width=10, max_width=44)
+
+
+def recalc_with_excel_com(xlsx_path: Path):
+    """Recalculate all formulas via Excel COM so cached values are populated cleanly."""
+    try:
+        import win32com.client as win32  # type: ignore
+    except Exception as exc:
+        print(f"[WARN] win32com not available ({exc}); skipping COM recalculation.")
+        return
+
+    excel = None
+    wb_com = None
+    try:
+        excel = win32.DispatchEx("Excel.Application")
+        excel.Visible = False
+        excel.DisplayAlerts = False
+        wb_com = excel.Workbooks.Open(str(xlsx_path.resolve()))
+        excel.CalculateFullRebuild()
+        wb_com.Save()
+        print(f"[OK] Excel COM full recalculation & save complete: {xlsx_path.name}")
+    finally:
+        if wb_com is not None:
+            wb_com.Close(SaveChanges=False)
+        if excel is not None:
+            excel.Quit()
+
+
+def build_workbook(out_path: Path, recalc: bool = True):
+    df_susi, df_jeongsi, df_extra = load_all_checkpoints()
     reform_path = INTERMEDIATE_DIR / "2028_시행계획_13개교.json"
     reform_data = json.loads(reform_path.read_text(encoding="utf-8")) if reform_path.exists() else []
     log_path = INTERMEDIATE_DIR / "collection_log.json"
     log_data = json.loads(log_path.read_text(encoding="utf-8")) if log_path.exists() else {}
 
     wb = openpyxl.Workbook()
-    # Rename default sheet
     ws1 = wb.active
     ws1.title = "01_요약_대시보드"
     ws2 = wb.create_sheet("02_수시_3개년DB(원본)")
@@ -914,25 +989,27 @@ def build_workbook(out_path: Path):
     ws4 = wb.create_sheet("04_2029맞춤_비교시뮬레이터")
     ws5 = wb.create_sheet("05_2028개편_전형변화요약")
     ws6 = wb.create_sheet("06_수집로그_및_출처검증")
+    ws7 = wb.create_sheet("07_대학별_고유심화DB")
 
-    # Populate sheets
     write_raw_db_sheet(ws2, df_susi, "수시")
     write_raw_db_sheet(ws3, df_jeongsi, "정시")
-    build_dashboard_sheet(ws1, len(df_susi), len(df_jeongsi), log_data)
+    build_dashboard_sheet(ws1, len(df_susi), len(df_jeongsi), len(df_extra), log_data)
     build_simulator_sheet(ws4, df_susi, df_jeongsi)
     build_reform_2028_sheet(ws5, reform_data)
     build_log_sheet(ws6, log_data)
+    build_univ_extra_sheet(ws7, df_extra)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     wb.save(out_path)
-    print(f"[SUCCESS] Built workbook: {out_path} ({out_path.stat().st_size:,} bytes)")
-    print(f"  Sheets: {wb.sheetnames}")
-    print(f"  수시 rows: {len(df_susi):,} | 정시 rows: {len(df_jeongsi):,}")
-    print(f"  시뮬레이터 수시 rows: {ws4.max_row - 16} (sheet max_row={ws4.max_row})")
+    print(f"[SUCCESS] Built 7-sheet workbook: {out_path} ({out_path.stat().st_size:,} bytes)")
+    print(f"  수시: {len(df_susi):,} | 정시: {len(df_jeongsi):,} | 고유심화: {len(df_extra):,}")
+    if recalc:
+        recalc_with_excel_com(out_path)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", default=str(OUTPUT_DIR / "서울13개대학_3개년입결_2029맞춤DB.xlsx"))
+    parser.add_argument("--no-recalc", action="store_true")
     args = parser.parse_args()
-    build_workbook(Path(args.out))
+    build_workbook(Path(args.out), recalc=not args.no_recalc)

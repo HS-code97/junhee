@@ -1,8 +1,14 @@
 {
   "universities": {
     "서울대": {
-      "url": "https://admission.snu.ac.kr / https://snuarori.snu.ac.kr / https://www.adiga.kr",
+      "url": "https://admission.snu.ac.kr / https://www.adiga.kr",
       "raw_files": [
+        "2024_수시_선발결과보도자료.pdf",
+        "2024_정시_선발결과보도자료.pdf",
+        "2025_수시_선발결과보도자료.pdf",
+        "2025_정시_선발결과보도자료.pdf",
+        "2026_수시_선발결과보도자료.pdf",
+        "2026_정시_선발결과보도자료.pdf",
         "2028_시행계획.pdf",
         "adiga_2024_교과.html",
         "adiga_2024_정시.html",
@@ -30,8 +36,13 @@
         "2025": 78,
         "2026": 78
       },
+      "official_susi_count": 0,
+      "official_jeongsi_count": 0,
+      "official_pct": 0.0,
+      "subject_pct_count": 70,
+      "extra_count": 24,
       "status": "완료",
-      "missing_or_notes": "논술·학생부교과전형 미운영(공식 미실시); 정시 환산점수는 표준점수 가중합 산출"
+      "missing_or_notes": "어디가(adiga.kr) 공시 원천 반영 (입학처 별도 학과별 입결 PDF 미공개) | 고유심화지표 24건 수록"
     },
     "연세대": {
       "url": "https://admission.yonsei.ac.kr / https://www.adiga.kr",
@@ -52,11 +63,11 @@
       "susi_counts": {
         "2024": 102,
         "2025": 104,
-        "2026": 114
+        "2026": 117
       },
       "susi_by_type": {
         "교과": 156,
-        "종합": 164,
+        "종합": 167,
         "논술": 0
       },
       "jeongsi_counts": {
@@ -64,8 +75,13 @@
         "2025": 57,
         "2026": 62
       },
-      "status": "부분완료",
-      "missing_or_notes": "교과·종합·정시 3개년 어디가/입학처 확보 완료; 논술전형 학과별 상세결과는 입학처 미공개 또는 수동확인필요"
+      "official_susi_count": 113,
+      "official_jeongsi_count": 0,
+      "official_pct": 22.5,
+      "subject_pct_count": 180,
+      "extra_count": 0,
+      "status": "완료",
+      "missing_or_notes": "입학처 공식 반영 113건(22.5%) + 어디가 보완"
     },
     "고려대": {
       "url": "https://oku.korea.ac.kr / https://www.adiga.kr",
@@ -97,8 +113,13 @@
         "2025": 117,
         "2026": 122
       },
-      "status": "부분완료",
-      "missing_or_notes": "교과·종합·정시 3개년 어디가/입학처 확보 완료; 논술전형 학과별 상세결과는 입학처 미공개 또는 수동확인필요"
+      "official_susi_count": 0,
+      "official_jeongsi_count": 0,
+      "official_pct": 0.0,
+      "subject_pct_count": 237,
+      "extra_count": 0,
+      "status": "어디가완료",
+      "missing_or_notes": "어디가(adiga.kr) 공시 원천 반영 (입학처 별도 학과별 입결 PDF 미공개)"
     },
     "서강대": {
       "url": "https://admission.sogang.ac.kr / https://www.adiga.kr",
@@ -120,26 +141,32 @@
       "has_2028_pdf": true,
       "susi_counts": {
         "2024": 46,
-        "2025": 48,
+        "2025": 51,
         "2026": 53
       },
       "susi_by_type": {
-        "교과": 60,
+        "교과": 63,
         "종합": 87,
         "논술": 0
       },
       "jeongsi_counts": {
         "2024": 19,
-        "2025": 22,
-        "2026": 23
+        "2025": 23,
+        "2026": 27
       },
-      "status": "부분완료",
-      "missing_or_notes": "교과·종합·정시 3개년 어디가/입학처 확보 완료; 논술전형 학과별 상세결과는 입학처 미공개 또는 수동확인필요"
+      "official_susi_count": 104,
+      "official_jeongsi_count": 64,
+      "official_pct": 76.7,
+      "subject_pct_count": 48,
+      "extra_count": 129,
+      "status": "완료",
+      "missing_or_notes": "입학처 공식 반영 168건(76.7%) + 어디가 보완 | 고유심화지표 129건 수록"
     },
     "성균관대": {
       "url": "https://admission.skku.edu / https://www.adiga.kr",
       "raw_files": [
         "2026_입시결과.pdf",
+        "2026_입시결과_verified.json",
         "2028_시행계획.pdf",
         "adiga_2024_교과.html",
         "adiga_2024_정시.html",
@@ -155,24 +182,31 @@
       "susi_counts": {
         "2024": 77,
         "2025": 81,
-        "2026": 92
+        "2026": 147
       },
       "susi_by_type": {
         "교과": 107,
-        "종합": 143,
-        "논술": 0
+        "종합": 166,
+        "논술": 32
       },
       "jeongsi_counts": {
         "2024": 30,
         "2025": 32,
-        "2026": 33
+        "2026": 35
       },
-      "status": "부분완료",
-      "missing_or_notes": "2026 입학처 결과 PDF 이미지형(OCR 수동 검증 필요, 교과·종합·정시 3개년은 어디가 공식 확보 완료, 논술 수동확인필요)"
+      "official_susi_count": 124,
+      "official_jeongsi_count": 33,
+      "official_pct": 39.1,
+      "subject_pct_count": 65,
+      "extra_count": 13,
+      "status": "완료",
+      "missing_or_notes": "입학처 공식 반영 157건(39.1%) + 어디가 보완 | 고유심화지표 13건 수록"
     },
     "한양대": {
       "url": "https://go.hanyang.ac.kr / https://www.adiga.kr",
       "raw_files": [
+        "2024_2026_입시결과.pdf",
+        "2028_시행계획.pdf",
         "adiga_2024_교과.html",
         "adiga_2024_정시.html",
         "adiga_2024_종합.html",
@@ -181,30 +215,43 @@
         "adiga_2025_종합.html",
         "adiga_2026_교과.html",
         "adiga_2026_정시.html",
-        "adiga_2026_종합.html"
+        "adiga_2026_종합.html",
+        "portal_JEONGSI.html",
+        "portal_SUSI.html"
       ],
-      "has_2028_pdf": false,
+      "has_2028_pdf": true,
       "susi_counts": {
-        "2024": 103,
-        "2025": 124,
-        "2026": 135
+        "2024": 164,
+        "2025": 194,
+        "2026": 216
       },
       "susi_by_type": {
-        "교과": 146,
-        "종합": 216,
-        "논술": 0
+        "교과": 157,
+        "종합": 312,
+        "논술": 105
       },
       "jeongsi_counts": {
-        "2024": 53,
-        "2025": 54,
-        "2026": 56
+        "2024": 65,
+        "2025": 64,
+        "2026": 69
       },
-      "status": "부분완료(수동확인필요)",
-      "missing_or_notes": "교과·종합·정시 3개년 어디가 공식 확보 완료; 2028 시행계획 PDF 및 논술전형 입결 PDF 수동확인필요"
+      "official_susi_count": 472,
+      "official_jeongsi_count": 166,
+      "official_pct": 82.6,
+      "subject_pct_count": 120,
+      "extra_count": 163,
+      "status": "완료",
+      "missing_or_notes": "입학처 공식 반영 638건(82.6%) + 어디가 보완 | 고유심화지표 163건 수록"
     },
     "중앙대": {
       "url": "https://admission.cau.ac.kr / https://www.adiga.kr",
       "raw_files": [
+        "2024_정시_입시결과.pdf",
+        "2025_수시_입시결과.pdf",
+        "2025_정시_입시결과.pdf",
+        "2026_수시_입시결과.pdf",
+        "2026_정시_입시결과.pdf",
+        "2028_시행계획.pdf",
         "adiga_2024_교과.html",
         "adiga_2024_정시.html",
         "adiga_2024_종합.html",
@@ -215,24 +262,29 @@
         "adiga_2026_정시.html",
         "adiga_2026_종합.html"
       ],
-      "has_2028_pdf": false,
+      "has_2028_pdf": true,
       "susi_counts": {
         "2024": 99,
-        "2025": 91,
-        "2026": 90
+        "2025": 137,
+        "2026": 139
       },
       "susi_by_type": {
-        "교과": 59,
-        "종합": 221,
-        "논술": 0
+        "교과": 61,
+        "종합": 229,
+        "논술": 85
       },
       "jeongsi_counts": {
         "2024": 47,
-        "2025": 43,
-        "2026": 44
+        "2025": 54,
+        "2026": 55
       },
-      "status": "부분완료(수동확인필요)",
-      "missing_or_notes": "교과·종합·정시 3개년 어디가 공식 확보 완료; 2028 시행계획 PDF 및 논술전형 입결 PDF 수동확인필요"
+      "official_susi_count": 260,
+      "official_jeongsi_count": 78,
+      "official_pct": 63.7,
+      "subject_pct_count": 44,
+      "extra_count": 0,
+      "status": "완료",
+      "missing_or_notes": "입학처 공식 반영 338건(63.7%) + 어디가 보완"
     },
     "경희대": {
       "url": "https://iphak.khu.ac.kr / https://www.adiga.kr",
@@ -253,27 +305,36 @@
       ],
       "has_2028_pdf": true,
       "susi_counts": {
-        "2024": 234,
-        "2025": 226,
-        "2026": 227
+        "2024": 242,
+        "2025": 240,
+        "2026": 233
       },
       "susi_by_type": {
-        "교과": 237,
-        "종합": 242,
+        "교과": 248,
+        "종합": 259,
         "논술": 208
       },
       "jeongsi_counts": {
-        "2024": 85,
-        "2025": 81,
-        "2026": 81
+        "2024": 88,
+        "2025": 85,
+        "2026": 101
       },
+      "official_susi_count": 677,
+      "official_jeongsi_count": 224,
+      "official_pct": 91.1,
+      "subject_pct_count": 246,
+      "extra_count": 1158,
       "status": "완료",
-      "missing_or_notes": "논술 2024~2026 입학처 PDF 확보 완료; 2028 시행계획 PDF 이미지형(OCR 수동 검증 필요)"
+      "missing_or_notes": "입학처 공식 반영 901건(91.1%) + 어디가 보완 | 고유심화지표 1158건 수록"
     },
     "한국외대": {
       "url": "https://adms.hufs.ac.kr / https://www.adiga.kr",
       "raw_files": [
+        "2024_정시통계자료.pdf",
+        "2025_수시지원가이드_입결.pdf",
+        "2025_정시통계자료.pdf",
         "2026_수시지원가이드_입결.pdf",
+        "2026_정시통계자료.pdf",
         "2028_시행계획.pdf",
         "adiga_2024_교과.html",
         "adiga_2024_정시.html",
@@ -288,28 +349,36 @@
       "has_2028_pdf": true,
       "susi_counts": {
         "2024": 82,
-        "2025": 154,
-        "2026": 163
+        "2025": 219,
+        "2026": 174
       },
       "susi_by_type": {
-        "교과": 41,
-        "종합": 278,
-        "논술": 80
+        "교과": 90,
+        "종합": 298,
+        "논술": 87
       },
       "jeongsi_counts": {
         "2024": 42,
-        "2025": 57,
-        "2026": 57
+        "2025": 68,
+        "2026": 68
       },
+      "official_susi_count": 315,
+      "official_jeongsi_count": 86,
+      "official_pct": 61.4,
+      "subject_pct_count": 54,
+      "extra_count": 177,
       "status": "완료",
-      "missing_or_notes": "논술 2025·2026 입학처 PDF 확보 완료(2024 논술은 수동확인필요)"
+      "missing_or_notes": "입학처 공식 반영 401건(61.4%) + 어디가 보완 | 고유심화지표 177건 수록"
     },
     "서울시립대": {
       "url": "https://admission.uos.ac.kr / https://www.adiga.kr",
       "raw_files": [
         "2024_수시통계.pdf",
+        "2024_정시통계.pdf",
         "2025_수시통계.pdf",
+        "2025_정시통계.pdf",
         "2026_수시통계.pdf",
+        "2026_정시통계.xlsx",
         "2028_시행계획.pdf",
         "adiga_2024_교과.html",
         "adiga_2024_정시.html",
@@ -333,12 +402,17 @@
         "논술": 0
       },
       "jeongsi_counts": {
-        "2024": 38,
+        "2024": 41,
         "2025": 39,
         "2026": 39
       },
-      "status": "부분완료",
-      "missing_or_notes": "교과·종합·정시 3개년 어디가/입학처 확보 완료; 논술전형 학과별 상세결과는 입학처 미공개 또는 수동확인필요"
+      "official_susi_count": 0,
+      "official_jeongsi_count": 114,
+      "official_pct": 30.3,
+      "subject_pct_count": 117,
+      "extra_count": 129,
+      "status": "완료",
+      "missing_or_notes": "입학처 공식 반영 114건(30.3%) + 어디가 보완 | 고유심화지표 129건 수록"
     },
     "건국대": {
       "url": "https://admission.konkuk.ac.kr / https://www.adiga.kr",
@@ -370,8 +444,13 @@
         "2025": 46,
         "2026": 53
       },
-      "status": "부분완료",
-      "missing_or_notes": "교과·종합·정시 3개년 어디가/입학처 확보 완료; 논술전형 학과별 상세결과는 입학처 미공개 또는 수동확인필요"
+      "official_susi_count": 0,
+      "official_jeongsi_count": 0,
+      "official_pct": 0.0,
+      "subject_pct_count": 49,
+      "extra_count": 0,
+      "status": "어디가완료",
+      "missing_or_notes": "어디가(adiga.kr) 공시 원천 반영 (입학처 별도 학과별 입결 PDF 미공개)"
     },
     "동국대": {
       "url": "https://ipsi.dongguk.edu / https://www.adiga.kr",
@@ -393,21 +472,26 @@
       "has_2028_pdf": true,
       "susi_counts": {
         "2024": 98,
-        "2025": 135,
-        "2026": 139
+        "2025": 150,
+        "2026": 150
       },
       "susi_by_type": {
-        "교과": 153,
-        "종합": 147,
-        "논술": 72
+        "교과": 165,
+        "종합": 160,
+        "논술": 73
       },
       "jeongsi_counts": {
-        "2024": 52,
-        "2025": 55,
-        "2026": 55
+        "2024": 57,
+        "2025": 62,
+        "2026": 60
       },
+      "official_susi_count": 275,
+      "official_jeongsi_count": 160,
+      "official_pct": 75.4,
+      "subject_pct_count": 170,
+      "extra_count": 160,
       "status": "완료",
-      "missing_or_notes": "논술 2025·2026 입학처 PDF 확보 완료(2024 논술은 수동확인필요)"
+      "missing_or_notes": "입학처 공식 반영 435건(75.4%) + 어디가 보완 | 고유심화지표 160건 수록"
     },
     "홍익대": {
       "url": "https://www.hongik.ac.kr/kr/admission/ / https://www.adiga.kr",
@@ -439,8 +523,13 @@
         "2025": 34,
         "2026": 34
       },
-      "status": "부분완료",
-      "missing_or_notes": "교과·종합·정시 3개년 어디가/입학처 확보 완료; 논술전형 학과별 상세결과는 입학처 미공개 또는 수동확인필요"
+      "official_susi_count": 0,
+      "official_jeongsi_count": 0,
+      "official_pct": 0.0,
+      "subject_pct_count": 102,
+      "extra_count": 0,
+      "status": "어디가완료",
+      "missing_or_notes": "어디가(adiga.kr) 공시 원천 반영 (입학처 별도 학과별 입결 PDF 미공개)"
     }
   },
   "dept_mappings": [
@@ -488,10 +577,10 @@
     },
     {
       "대학명": "동국대",
-      "원모집단위명": "열린전공학부(인문/자연)",
-      "표준모집단위명": "열린전공학부(인문/자연)",
-      "변동구분": "2025 신설(무전공)",
-      "비고": "2025 신설 무전공"
+      "원모집단위명": "열린전공학부(인문/자연) / 문화재학과→문화유산학과",
+      "표준모집단위명": "열린전공학부(인문/자연) / 문화유산학과",
+      "변동구분": "2025 신설·명칭변경",
+      "비고": "2024 문화재학과를 2025~2026 문화유산학과로 3개년 연결"
     },
     {
       "대학명": "서울시립대",

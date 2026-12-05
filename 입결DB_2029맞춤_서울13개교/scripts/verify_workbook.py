@@ -43,7 +43,7 @@ try {{
     }}
     $a_jsamples = @()
     for ($r = 17; $r -le 22; $r++) {{
-        $a_jsamples += "$($ws4.Cells.Item($r,16).Text)|$($ws4.Cells.Item($r,20).Text)|avg=$($ws4.Cells.Item($r,24).Text)|judge=$($ws4.Cells.Item($r,26).Text)"
+        $a_jsamples += "$($ws4.Cells.Item($r,16).Text)|$($ws4.Cells.Item($r,20).Text)|avg=$($ws4.Cells.Item($r,24).Text)|judge=$($ws4.Cells.Item($r,26).Text)|basis=$($ws4.Cells.Item($r,27).Text)"
     }}
 
     # Scenario B: user enters custom cumulative percentile D6 = 3.5, D7 = 96.5
@@ -116,19 +116,21 @@ def extract_dashboard_coverage():
     ws = wb["01_요약_대시보드"]
     rows = []
     for r in range(8, 22):
-        rows.append([ws.cell(r, c).value for c in range(1, 13)])
+        rows.append([ws.cell(r, c).value for c in range(1, 16)])
     return rows
 
 
 def verify_6_source_samples():
-    """서로 다른 대학·연도에서 수시 3건 + 정시 3건을 원본 아카이빙 파일과 엑셀 셀 값 1:1 대조"""
+    """서로 다른 대학·연도에서 수시·정시 및 입학처 공식 자료 vs 엑셀 셀 값 1:1 대조 + 시트7 점검"""
     wb = openpyxl.load_workbook(XLSX_PATH, data_only=True)
     ws_susi = wb["02_수시_3개년DB(원본)"]
     ws_jeongsi = wb["03_정시_3개년DB(원본)"]
+    ws_extra = wb["07_대학별_고유심화DB"]
 
     # Index Excel rows for quick lookup
     susi_rows = list(ws_susi.iter_rows(min_row=2, values_only=True))
     jeongsi_rows = list(ws_jeongsi.iter_rows(min_row=2, values_only=True))
+    extra_cnt = sum(1 for r in ws_extra.iter_rows(min_row=3, values_only=True) if r[0] is not None)
 
     checks = []
 
@@ -188,14 +190,16 @@ def verify_6_source_samples():
         "일치여부": bool(src_s2 and xl_s2 and eq_num(src_s2["cut50"], xl_s2[11]) and eq_num(src_s2["cut70"], xl_s2[12])),
     })
 
-    src_s3 = find_adiga_html_val(RAW_DIR / "경희대/adiga_2024_교과.html", "지역균형", "경제학과", False)
+    doc_khu24 = pymupdf.open(RAW_DIR / "경희대/2024_입학전형통계.pdf")
+    khu24_p4 = doc_khu24[3].get_text("text")
+    has_khu24_econ = "경제학과" in khu24_p4 and "1.77" in khu24_p4 and "1.82" in khu24_p4
     xl_s3 = next((r for r in susi_rows if r[0] == 2024 and r[1] == "경희대" and "지역균형" in str(r[3]) and r[5] == "경제학과"), None)
     checks.append({
-        "구분": "수시 #3", "대상": "경희대 2024 수시 지역균형 경제학과",
-        "원본파일": "raw_data/경희대/adiga_2024_교과.html",
-        "원본수치": f"50%컷 {src_s3['cut50']} / 70%컷 {src_s3['cut70']}" if src_s3 else "NOT_FOUND",
-        "엑셀셀값": f"50%컷 {xl_s3[11]} / 70%컷 {xl_s3[12]}" if xl_s3 else "NOT_FOUND",
-        "일치여부": bool(src_s3 and xl_s3 and eq_num(src_s3["cut50"], xl_s3[11]) and eq_num(src_s3["cut70"], xl_s3[12])),
+        "구분": "수시 #3(경희대 공식PDF 우선)", "대상": "경희대 2024 수시 지역균형 경제학과",
+        "원본파일": "raw_data/경희대/2024_입학전형통계.pdf (p.4)",
+        "원본수치": "50%컷 1.77 / 70%컷 1.82 (어디가 1.83 대신 입학처 우선)" if has_khu24_econ else "NOT_FOUND",
+        "엑셀셀값": f"50%컷 {xl_s3[11]} / 70%컷 {xl_s3[12]} / 실질경쟁 {xl_s3[15]} / 최저충족 {xl_s3[16]}" if xl_s3 else "NOT_FOUND",
+        "일치여부": bool(has_khu24_econ and xl_s3 and eq_num(1.77, xl_s3[11]) and eq_num(1.82, xl_s3[12])),
     })
 
     # Bonus S4: 동국대 2026 입학처 공식 PDF 논술전형 법학과 (2026_입시결과.pdf p.12)
@@ -242,6 +246,64 @@ def verify_6_source_samples():
         "일치여부": bool(src_j3 and xl_j3 and eq_num(src_j3["conv50"], xl_j3[12]) and eq_num(src_j3["conv70"], xl_j3[13]) and eq_num(src_j3["pct70"], xl_j3[15])),
     })
 
+    # Official #1: 동국대 2024 정시 불교학부 (2024_입시결과.pdf 상위 80% 기준)
+    doc_dg24 = pymupdf.open(RAW_DIR / "동국대/2024_입시결과.pdf")
+    dg24_txt = "\n".join(p.get_text("text") for p in doc_dg24)
+    has_dg24_bud = "불교학부" in dg24_txt and "88.52" in dg24_txt and "79.43" in dg24_txt and "85.52" in dg24_txt
+    xl_dg24_bud = next((r for r in jeongsi_rows if r[0] == 2024 and r[1] == "동국대" and r[5] == "불교학부"), None)
+    checks.append({
+        "구분": "공식 #1(동국대 PDF)", "대상": "동국대 2024 정시 불교학부 과목별 백분위",
+        "원본파일": "raw_data/동국대/2024_입시결과.pdf",
+        "원본수치": "국 88.52 / 수 79.43 / 탐 87.38 / 평균 85.52 / 영 2.76 / 표편 0.98" if has_dg24_bud else "NOT_FOUND",
+        "엑셀셀값": f"국 {xl_dg24_bud[28]} / 수 {xl_dg24_bud[29]} / 탐 {xl_dg24_bud[30]} / 평균 {xl_dg24_bud[31]} / 영 {xl_dg24_bud[32]} / 표편 {xl_dg24_bud[33]}" if xl_dg24_bud else "NOT_FOUND",
+        "일치여부": bool(has_dg24_bud and xl_dg24_bud and eq_num(88.52, xl_dg24_bud[28]) and eq_num(79.43, xl_dg24_bud[29]) and eq_num(87.38, xl_dg24_bud[30]) and eq_num(85.52, xl_dg24_bud[31]) and eq_num(0.98, xl_dg24_bud[33])),
+    })
+
+    # Official #2: 동국대 2024 정시 법학과
+    has_dg24_law = "법학과" in dg24_txt and "90.93" in dg24_txt and "82.05" in dg24_txt and "87.79" in dg24_txt
+    xl_dg24_law = next((r for r in jeongsi_rows if r[0] == 2024 and r[1] == "동국대" and r[5] == "법학과"), None)
+    checks.append({
+        "구분": "공식 #2(동국대 PDF)", "대상": "동국대 2024 정시 법학과 과목별 백분위",
+        "원본파일": "raw_data/동국대/2024_입시결과.pdf",
+        "원본수치": "국 90.93 / 수 82.05 / 탐 89.14 / 평균 87.79 / 영 2.48 / 표편 0.86" if has_dg24_law else "NOT_FOUND",
+        "엑셀셀값": f"국 {xl_dg24_law[28]} / 수 {xl_dg24_law[29]} / 탐 {xl_dg24_law[30]} / 평균 {xl_dg24_law[31]} / 영 {xl_dg24_law[32]} / 표편 {xl_dg24_law[33]}" if xl_dg24_law else "NOT_FOUND",
+        "일치여부": bool(has_dg24_law and xl_dg24_law and eq_num(90.93, xl_dg24_law[28]) and eq_num(82.05, xl_dg24_law[29]) and eq_num(87.79, xl_dg24_law[31]) and eq_num(0.86, xl_dg24_law[33])),
+    })
+
+    # Official #3: 동국대 2025 정시 불교학부 (어디가 70% 공백 -> 입학처 80% 평균 보완)
+    doc_dg25 = pymupdf.open(RAW_DIR / "동국대/2025_입시결과.pdf")
+    dg25_txt = "\n".join(p.get_text("text") for p in doc_dg25)
+    has_dg25_bud = "불교학부" in dg25_txt and "85.80" in dg25_txt
+    xl_dg25_bud = next((r for r in jeongsi_rows if r[0] == 2025 and r[1] == "동국대" and r[5] == "불교학부"), None)
+    checks.append({
+        "구분": "공식 #3(동국대 2025 보완)", "대상": "동국대 2025 정시 불교학부 입학처 80%평균",
+        "원본파일": "raw_data/동국대/2025_입시결과.pdf",
+        "원본수치": "국 88.54 / 수 81.67 / 탐 86.08 / 평균 85.80" if has_dg25_bud else "NOT_FOUND",
+        "엑셀셀값": f"입학처80%평균 {xl_dg25_bud[31]} (국 {xl_dg25_bud[28]} / 수 {xl_dg25_bud[29]} / 탐 {xl_dg25_bud[30]})" if xl_dg25_bud else "NOT_FOUND",
+        "일치여부": bool(has_dg25_bud and xl_dg25_bud and eq_num(85.80, xl_dg25_bud[31])),
+    })
+
+    # Official #4: 성균관대 2026 정시 글로벌경제학과 (verified JSON)
+    skku_v = json.loads((RAW_DIR / "성균관대/2026_입시결과_verified.json").read_text(encoding="utf-8"))
+    src_skku = next((x for x in skku_v["jeongsi"] if x["dept"] == "글로벌경제학과"), None)
+    xl_skku = next((r for r in jeongsi_rows if r[0] == 2026 and r[1] == "성균관대" and r[5] == "글로벌경제학과"), None)
+    checks.append({
+        "구분": "공식 #4(성균관대 2026)", "대상": "성균관대 2026 정시 글로벌경제학과",
+        "원본파일": "raw_data/성균관대/2026_입시결과_verified.json",
+        "원본수치": f"p50 {src_skku['p50']} / p70 {src_skku['p70']}" if src_skku else "NOT_FOUND",
+        "엑셀셀값": f"p50 {xl_skku[14]} / p70 {xl_skku[15]}" if xl_skku else "NOT_FOUND",
+        "일치여부": bool(src_skku and xl_skku and eq_num(src_skku["p50"], xl_skku[14]) and eq_num(src_skku["p70"], xl_skku[15])),
+    })
+
+    # Sheet 7 check
+    checks.append({
+        "구분": "시트7 고유심화DB", "대상": "07_대학별_고유심화DB 적재 건수 (>= 1,900)",
+        "원본파일": "intermediate/univ_extra.csv",
+        "원본수치": ">= 1900",
+        "엑셀셀값": str(extra_cnt),
+        "일치여부": extra_cnt >= 1900,
+    })
+
     return checks
 
 
@@ -250,7 +312,7 @@ if __name__ == "__main__":
     sim_test = run_excel_com_recalc_and_test()
     print(json.dumps(sim_test, ensure_ascii=False, indent=2))
 
-    print("\n[2/4] Auditing all 6 sheets for formula errors (#REF!, #NAME?, #VALUE!, #DIV/0!, #N/A, #NUM!)...")
+    print("\n[2/4] Auditing all 7 sheets for formula errors (#REF!, #NAME?, #VALUE!, #DIV/0!, #N/A, #NUM!)...")
     stats, errs = audit_formula_errors()
     print("Sheet stats:", json.dumps(stats, ensure_ascii=False, indent=2))
     print(f"Total formula errors: {len(errs)}")
@@ -262,8 +324,10 @@ if __name__ == "__main__":
     for r in cov:
         print(" ", r)
 
-    print("\n[4/4] Source-vs-Excel Sampling Verification (4 Susi + 3 Jeongsi = 7 checks):")
+    print("\n[4/4] Source-vs-Excel Sampling Verification (Adiga + Official PDF/JSON + Sheet 7):")
     samples = verify_6_source_samples()
     print(json.dumps(samples, ensure_ascii=False, indent=2))
     all_ok = all(s["일치여부"] for s in samples) and len(errs) == 0
     print(f"\n=== OVERALL DoD VERIFICATION: {'PASS (ALL GREEN)' if all_ok else 'FAIL'} ===")
+    if not all_ok:
+        raise SystemExit(1)

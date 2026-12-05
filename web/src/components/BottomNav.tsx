@@ -5,9 +5,16 @@ import type { ActiveTab } from './Header';
 interface BottomNavProps {
   activeTab: ActiveTab;
   onSelectTab: (tab: ActiveTab) => void;
+  susiCount?: number;
+  jeongsiCount?: number;
 }
 
-export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) => {
+export const BottomNav: React.FC<BottomNavProps> = ({
+  activeTab,
+  onSelectTab,
+  susiCount,
+  jeongsiCount,
+}) => {
   const tabs: Array<{
     id: ActiveTab;
     label: string;
@@ -15,9 +22,19 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onSelectTab }) 
     icon: React.FC<{ className?: string }>;
   }> = [
     { id: 'sim', label: '맞춤 판정', sub: '시트4 메인', icon: Sparkles },
-    { id: 'susi', label: '수시 DB', sub: '4,396건', icon: BookOpen },
-    { id: 'jeongsi', label: '정시 DB', sub: '2,149건', icon: BarChart3 },
-    { id: 'reform', label: '2028 개편', sub: '13개교 요약', icon: Landmark },
+    {
+      id: 'susi',
+      label: '수시 DB',
+      sub: `${(susiCount ?? 4894).toLocaleString()}건`,
+      icon: BookOpen,
+    },
+    {
+      id: 'jeongsi',
+      label: '정시 DB',
+      sub: `${(jeongsiCount ?? 2282).toLocaleString()}건`,
+      icon: BarChart3,
+    },
+    { id: 'reform', label: '대학별 가이드', sub: '개편·고유입결', icon: Landmark },
   ];
 
   return (

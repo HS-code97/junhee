@@ -80,6 +80,19 @@ def zero_to_none(val: Any) -> Any:
     return val
 
 
+def _extract_tamgu_mean(tds: List[str], start_idx: int) -> Any:
+    """Extract mean percentile from 탐구1 (start_idx..+2) and 탐구2 (+3..+5)."""
+    vals = []
+    for offset in (0, 3):
+        slot = [zero_to_none(parse_float(tds[start_idx + offset + k])) for k in range(3) if start_idx + offset + k < len(tds)]
+        slot = [v for v in slot if v is not None]
+        if slot:
+            vals.append(sum(slot) / len(slot))
+    if not vals:
+        return None
+    return round(sum(vals) / len(vals), 2)
+
+
 def parse_adiga_susi_html(univ: str, year: int, kind_label: str, html_path: Path) -> Tuple[List[Dict[str, Any]], List[str]]:
     """
     kind_label: '종합' or '교과'
@@ -123,22 +136,28 @@ def parse_adiga_susi_html(univ: str, year: int, kind_label: str, html_path: Path
             note_parts = []
             cut50 = None
             cut70 = None
+            sc50 = None
+            sc70 = None
             if len(tds) <= 8 and len(tds) >= 8 and ("미제출" in tds[7] or "미제공" in tds[7] or "미존재" in tds[7]):
                 note_parts.append(tds[7])
             elif len(tds) >= 11:
                 # tds[7]: 환산점수 50%, tds[8]: 환산점수 70%, tds[9]: 환산등급 50%, tds[10]: 환산등급 70%
+                sc50 = zero_to_none(parse_float(tds[7]))
+                sc70 = zero_to_none(parse_float(tds[8]))
                 cut50 = zero_to_none(parse_float(tds[9]))
                 cut70 = zero_to_none(parse_float(tds[10]))
                 # 가끔 9등급제 범위를 벗어나는 점수(예: 10 초과)가 잘못 들어간 경우 방어
                 if cut50 is not None and cut50 > 9.0:
                     note_parts.append(f"환산점수50:{cut50}")
+                    if sc50 is None:
+                        sc50 = cut50
                     cut50 = None
                 if cut70 is not None and cut70 > 9.0:
                     note_parts.append(f"환산점수70:{cut70}")
+                    if sc70 is None:
+                        sc70 = cut70
                     cut70 = None
                 if cut50 is None and cut70 is None:
-                    sc50 = zero_to_none(parse_float(tds[7]))
-                    sc70 = zero_to_none(parse_float(tds[8]))
                     if sc50 is not None or sc70 is not None:
                         note_parts.append(f"학생부환산점수(50%:{sc50},70%:{sc70})")
 
@@ -175,6 +194,12 @@ def parse_adiga_susi_html(univ: str, year: int, kind_label: str, html_path: Path
                 "최종등록자_70%컷(9등급)": cut70,
                 "평균등급": None,
                 "최초합격컷": None,
+                "실질경쟁률": None,
+                "수능최저충족률(%)": None,
+                "충원율(%)": None,
+                "학생부환산점수_50%컷": sc50,
+                "학생부환산점수_70%컷": sc70,
+                "최저등급(입학처)": None,
                 "출처구분": "어디가",
                 "원본URL_또는_파일명": f"raw_data/{univ}/{html_path.name} (adiga.kr)",
                 "비고": " | ".join(dict.fromkeys([n for n in note_parts if n])),
@@ -227,16 +252,28 @@ def parse_adiga_jeongsi_html(univ: str, year: int, html_path: Path) -> Tuple[Lis
             pct50 = None
             pct70 = None
             eng_avg = None
+            kor50 = math50 = tam50 = eng50 = hist50 = None
+            kor70 = math70 = tam70 = eng70 = hist70 = None
 
             if len(tds) == 10 and ("미제출" in tds[9] or "미제공" in tds[9] or "미존재" in tds[9]):
                 note_parts.append(tds[9])
             elif len(tds) >= 31:
                 # 50% block: [9]=국, [10]=수, [11..16]=탐1/2, [17]=평균백분위, [18]=한국사, [19]=영어등급
                 # 70% block: [20]=국, [21]=수, [22..27]=탐1/2, [28]=평균백분위, [29]=한국사, [30]=영어등급
+                kor50 = zero_to_none(parse_float(tds[9]))
+                math50 = zero_to_none(parse_float(tds[10]))
+                tam50 = _extract_tamgu_mean(tds, 11)
                 pct50 = zero_to_none(parse_float(tds[17]))
-                pct70 = zero_to_none(parse_float(tds[28]))
+                hist50 = zero_to_none(parse_float(tds[18]))
                 eng50 = zero_to_none(parse_float(tds[19]))
+
+                kor70 = zero_to_none(parse_float(tds[20]))
+                math70 = zero_to_none(parse_float(tds[21]))
+                tam70 = _extract_tamgu_mean(tds, 22)
+                pct70 = zero_to_none(parse_float(tds[28]))
+                hist70 = zero_to_none(parse_float(tds[29]))
                 eng70 = zero_to_none(parse_float(tds[30]))
+
                 # 영어 평균등급: 70% 또는 50% 컷의 영어등급(원문 표기 기준, 50/70 평균이나 70% 표기)
                 if eng50 is not None and eng70 is not None:
                     eng_avg = round((eng50 + eng70) / 2.0, 2) if eng50 != eng70 else eng70
@@ -272,6 +309,23 @@ def parse_adiga_jeongsi_html(univ: str, year: int, html_path: Path) -> Tuple[Lis
                 "국수탐_평균백분위_50%컷": pct50,
                 "국수탐_평균백분위_70%컷": pct70,
                 "영어_평균등급": eng_avg,
+                "국어_50%컷": kor50,
+                "수학_50%컷": math50,
+                "탐구_50%컷": tam50,
+                "영어_50%컷": eng50,
+                "한국사_50%컷": hist50,
+                "국어_70%컷": kor70,
+                "수학_70%컷": math70,
+                "탐구_70%컷": tam70,
+                "영어_70%컷": eng70,
+                "한국사_70%컷": hist70,
+                "입학처_백분위기준": None,
+                "입학처_국어": None,
+                "입학처_수학": None,
+                "입학처_탐구": None,
+                "입학처_평균백분위": None,
+                "입학처_영어등급": None,
+                "입학처_표준편차": None,
                 "출처구분": "어디가",
                 "원본URL_또는_파일명": f"raw_data/{univ}/{html_path.name} (adiga.kr)",
                 "비고": " | ".join(dict.fromkeys([n for n in note_parts if n])),

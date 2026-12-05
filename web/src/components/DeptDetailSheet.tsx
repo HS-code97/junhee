@@ -6,6 +6,7 @@ import type {
   Reform2028Item,
   SusiRawRow,
   SusiSimRow,
+  UnivExtraPayload,
 } from '../types';
 import { JUDGMENT_STYLES, UNIV_THEMES } from '../lib/simulatorEngine';
 
@@ -38,6 +39,7 @@ interface DeptDetailSheetProps {
   jeongsiRaw: JeongsiRawRow[] | null;
   rawLoading: boolean;
   reformItem?: Reform2028Item;
+  univExtra?: UnivExtraPayload | null;
   isFav: boolean;
   onToggleFav: () => void;
 }
@@ -49,6 +51,7 @@ export const DeptDetailSheet: React.FC<DeptDetailSheetProps> = ({
   jeongsiRaw,
   rawLoading,
   reformItem,
+  univExtra,
   isFav,
   onToggleFav,
 }) => {
@@ -97,6 +100,133 @@ export const DeptDetailSheet: React.FC<DeptDetailSheetProps> = ({
     v === null || v === undefined ? '-' : v.toFixed(d);
   const fmtInt = (v: number | null | undefined) =>
     v === null || v === undefined ? '-' : v.toLocaleString();
+
+  const univEntry = univExtra?.byUniv[target.univ];
+  const fallbackDeptName =
+    target.mode === 'susi'
+      ? matchedSusiRows[0]?.dept
+      : matchedJeongsiRows[0]?.dept;
+  const deptExtra =
+    univEntry?.deptExtras[target.stdDept] ??
+    (fallbackDeptName ? univEntry?.deptExtras[fallbackDeptName] : undefined);
+
+  type SubjectDetailRow = {
+    key: string;
+    yr: number;
+    basis: string;
+    badgeCls: string;
+    kor: number | null;
+    math: number | null;
+    tam: number | null;
+    avg: number | null;
+    eng: number | null;
+    stdDev: number | null;
+  };
+
+  const subjectRows: SubjectDetailRow[] = [];
+  if (target.mode === 'jeongsi') {
+    for (const r of matchedJeongsiRows) {
+      if (
+        r.offK !== null ||
+        r.offM !== null ||
+        r.offT !== null ||
+        r.offAvg !== null ||
+        r.offStd !== null
+      ) {
+        subjectRows.push({
+          key: `${r.id}-off`,
+          yr: r.yr,
+          basis: r.offBasis || '입학처 상위 80% 평균',
+          badgeCls: 'bg-[#E6F5F2] text-[#1E6F64]',
+          kor: r.offK,
+          math: r.offM,
+          tam: r.offT,
+          avg: r.offAvg,
+          eng: r.offEng ?? r.eng,
+          stdDev: r.offStd,
+        });
+      }
+      if (r.k70 !== null || r.m70 !== null || r.t70 !== null) {
+        subjectRows.push({
+          key: `${r.id}-70`,
+          yr: r.yr,
+          basis: '어디가 70%컷',
+          badgeCls: 'bg-[#FCEEF4] text-[#B53F74]',
+          kor: r.k70,
+          math: r.m70,
+          tam: r.t70,
+          avg: r.p70,
+          eng: r.e70 ?? r.eng,
+          stdDev: null,
+        });
+      }
+      if (r.k50 !== null || r.m50 !== null || r.t50 !== null) {
+        subjectRows.push({
+          key: `${r.id}-50`,
+          yr: r.yr,
+          basis: '어디가 50%컷',
+          badgeCls: 'bg-[#F0EBFC] text-[#553F99]',
+          kor: r.k50,
+          math: r.m50,
+          tam: r.t50,
+          avg: r.p50,
+          eng: r.e50 ?? r.eng,
+          stdDev: null,
+        });
+      }
+    }
+  }
+
+  const latestStdRow = matchedJeongsiRows.find((r) => r.offStd !== null);
+  const ratioBarColors = ['#1F1B2C', '#3BA395', '#D45D92', '#D9962B'];
+
+  const renderRatioBars = (
+    title: string,
+    ratiosByYear: Record<string, Record<string, number>> | undefined
+  ) => {
+    if (!ratiosByYear) return null;
+    const years = Object.keys(ratiosByYear).sort((a, b) => Number(b) - Number(a));
+    if (years.length === 0) return null;
+    return (
+      <div className="space-y-2">
+        <div className="text-[11px] font-extrabold text-[#494459]">{title}</div>
+        {years.map((yr) => {
+          const items = Object.entries(ratiosByYear[yr] || {}).filter(([, v]) => v > 0);
+          const total = items.reduce((acc, [, v]) => acc + v, 0) || 100;
+          return (
+            <div key={yr} className="space-y-1">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-bold text-[#1F1B2C]">{yr}학년도</span>
+                <div className="flex flex-wrap gap-2 text-[10.5px] font-semibold text-[#5F5A70] tabular-nums">
+                  {items.map(([k, v], idx) => (
+                    <span key={k} className="inline-flex items-center gap-1">
+                      <span
+                        className="inline-block h-2 w-2 rounded-full"
+                        style={{ backgroundColor: ratioBarColors[idx % ratioBarColors.length] }}
+                      />
+                      {k} {v.toFixed(1)}%
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[#EFEFF4]">
+                {items.map(([k, v], idx) => (
+                  <div
+                    key={k}
+                    title={`${k} ${v.toFixed(1)}%`}
+                    style={{
+                      width: `${Math.max(0, (v / total) * 100)}%`,
+                      backgroundColor: ratioBarColors[idx % ratioBarColors.length],
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
 
   const handleTouchStart = (e: React.TouchEvent) => {
     setDragStartY(e.touches[0].clientY);
@@ -253,7 +383,13 @@ export const DeptDetailSheet: React.FC<DeptDetailSheetProps> = ({
         {target.mode === 'jeongsi' && target.sim && (
           <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl bg-[#F6F5FA] p-3 text-center ring-1 ring-[#E8E6F0]">
             <div>
-              <div className="text-[11px] font-semibold text-[#686378]">국수탐 백분위 70%컷</div>
+              <div className="text-[11px] font-semibold text-[#686378]">
+                {target.sim.basis === '입학처80%평균'
+                  ? '입학처 80%평균'
+                  : target.sim.basis === '70%컷+80%평균보완'
+                    ? '70%컷(+80%보완)'
+                    : '국수탐 백분위 70%컷'}
+              </div>
               <div className="mt-0.5 text-base font-extrabold text-[#1F1B2C] tabular-nums">
                 {fmt(target.sim.avg, 2)}
               </div>
@@ -288,22 +424,26 @@ export const DeptDetailSheet: React.FC<DeptDetailSheetProps> = ({
             </div>
           ) : target.mode === 'susi' ? (
             <div className="mt-2 overflow-x-auto rounded-2xl ring-1 ring-[#E6E4EE]">
-              <table className="w-full text-[11.5px] tabular-nums border-collapse">
+              <table className="w-full min-w-[660px] text-[11.5px] tabular-nums border-collapse">
                 <thead>
                   <tr className="bg-[#F3F2F7] text-[#494459] border-b border-[#E6E4EE] whitespace-nowrap">
                     <th className="py-2 px-1.5 text-center font-bold">연도</th>
                     <th className="py-2 px-1.5 text-right font-bold">모집</th>
                     <th className="py-2 px-1.5 text-right font-bold">경쟁률</th>
-                    <th className="py-2 px-1.5 text-right font-bold">충원</th>
-                    <th className="py-2 px-1.5 text-right font-bold text-[#6350A8]">50%컷(9등급)</th>
-                    <th className="py-2 px-1.5 text-right font-bold text-[#D45D92]">70%컷(9등급)</th>
+                    <th className="py-2 px-1.5 text-right font-bold text-[#1E6F64]">실질경쟁</th>
+                    <th className="py-2 px-1.5 text-right font-bold">충원(률)</th>
+                    <th className="py-2 px-1.5 text-right font-bold text-[#553F99]">최저충족</th>
+                    <th className="py-2 px-1.5 text-right font-bold text-[#6350A8]">50%컷</th>
+                    <th className="py-2 px-1.5 text-right font-bold text-[#D45D92]">70%컷</th>
+                    <th className="py-2 px-1.5 text-right font-bold">평균/최저</th>
+                    <th className="py-2 px-1.5 text-right font-bold">환산70%</th>
                     <th className="py-2 px-1.5 text-center font-bold">출처</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#EFEFF4] whitespace-nowrap">
                   {matchedSusiRows.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-5 text-center text-[#938DA3]">
+                      <td colSpan={11} className="py-5 text-center text-[#938DA3]">
                         일치하는 원천 레코드가 없습니다.
                       </td>
                     </tr>
@@ -317,15 +457,38 @@ export const DeptDetailSheet: React.FC<DeptDetailSheetProps> = ({
                         <td className="py-2 px-1.5 text-right text-[#494459]">
                           {r.rate !== null ? `${r.rate.toFixed(1)}:1` : '-'}
                         </td>
-                        <td className="py-2 px-1.5 text-right text-[#494459]">{fmtInt(r.wait)}</td>
+                        <td className="py-2 px-1.5 text-right font-semibold text-[#1E6F64]">
+                          {r.realRate !== null ? `${r.realRate.toFixed(2)}:1` : '-'}
+                        </td>
+                        <td className="py-2 px-1.5 text-right text-[#494459]">
+                          {fmtInt(r.wait)}
+                          {r.replRate !== null ? ` (${r.replRate.toFixed(0)}%)` : ''}
+                        </td>
+                        <td className="py-2 px-1.5 text-right font-semibold text-[#553F99]">
+                          {r.minPassRate !== null ? `${r.minPassRate.toFixed(1)}%` : '-'}
+                        </td>
                         <td className="py-2 px-1.5 text-right font-semibold text-[#6350A8]">
                           {fmt(r.c50)}
                         </td>
                         <td className="py-2 px-1.5 text-right font-extrabold text-[#D45D92]">
                           {fmt(r.c70)}
                         </td>
+                        <td className="py-2 px-1.5 text-right text-[#494459]">
+                          {r.cAvg !== null || r.cMin !== null
+                            ? `${fmt(r.cAvg)} / ${fmt(r.cMin)}`
+                            : '-'}
+                        </td>
+                        <td className="py-2 px-1.5 text-right text-[#494459]">
+                          {fmt(r.sc70, 1)}
+                        </td>
                         <td className="py-2 px-1.5 text-center">
-                          <span className="rounded-md bg-[#F3F2F7] px-1.5 py-0.5 text-[10px] font-semibold text-[#5F5A70]">
+                          <span
+                            className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                              r.src.includes('입학처')
+                                ? 'bg-[#E6F5F2] text-[#1E6F64]'
+                                : 'bg-[#F3F2F7] text-[#5F5A70]'
+                            }`}
+                          >
                             {r.src}
                           </span>
                         </td>
@@ -336,58 +499,195 @@ export const DeptDetailSheet: React.FC<DeptDetailSheetProps> = ({
               </table>
             </div>
           ) : (
-            <div className="mt-2 overflow-x-auto rounded-2xl ring-1 ring-[#E6E4EE]">
-              <table className="w-full min-w-[540px] text-xs tabular-nums border-collapse">
-                <thead>
-                  <tr className="bg-[#F3F2F7] text-[#494459] border-b border-[#E6E4EE]">
-                    <th className="py-2.5 px-2 text-center font-bold">학년도</th>
-                    <th className="py-2.5 px-2 text-right font-bold">모집</th>
-                    <th className="py-2.5 px-2 text-right font-bold">경쟁률</th>
-                    <th className="py-2.5 px-2 text-right font-bold">충원</th>
-                    <th className="py-2.5 px-2 text-right font-bold">환산70%(만점)</th>
-                    <th className="py-2.5 px-2 text-right font-bold text-[#22746A]">백분위50%</th>
-                    <th className="py-2.5 px-2 text-right font-bold text-[#D45D92]">백분위70%</th>
-                    <th className="py-2.5 px-2 text-right font-bold">영어(9등급)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#EFEFF4]">
-                  {matchedJeongsiRows.length === 0 ? (
-                    <tr>
-                      <td colSpan={8} className="py-5 text-center text-[#938DA3]">
-                        일치하는 원천 레코드가 없습니다.
-                      </td>
+            <div className="space-y-4">
+              <div className="mt-2 overflow-x-auto rounded-2xl ring-1 ring-[#E6E4EE]">
+                <table className="w-full min-w-[640px] text-xs tabular-nums border-collapse">
+                  <thead>
+                    <tr className="bg-[#F3F2F7] text-[#494459] border-b border-[#E6E4EE] whitespace-nowrap">
+                      <th className="py-2.5 px-2 text-center font-bold">학년도</th>
+                      <th className="py-2.5 px-2 text-right font-bold">모집</th>
+                      <th className="py-2.5 px-2 text-right font-bold">경쟁률</th>
+                      <th className="py-2.5 px-2 text-right font-bold">충원</th>
+                      <th className="py-2.5 px-2 text-right font-bold">환산70%(만점)</th>
+                      <th className="py-2.5 px-2 text-right font-bold text-[#22746A]">백분위50%</th>
+                      <th className="py-2.5 px-2 text-right font-bold text-[#D45D92]">백분위70%</th>
+                      <th className="py-2.5 px-2 text-right font-bold text-[#1E6F64]">80%평균</th>
+                      <th className="py-2.5 px-2 text-right font-bold">영어</th>
+                      <th className="py-2.5 px-2 text-center font-bold">출처</th>
                     </tr>
-                  ) : (
-                    matchedJeongsiRows.map((r) => (
-                      <tr key={r.id} className="hover:bg-[#F6F5FA]">
-                        <td className="py-2.5 px-2 text-center font-extrabold text-[#1F1B2C]">
-                          {r.yr}
+                  </thead>
+                  <tbody className="divide-y divide-[#EFEFF4] whitespace-nowrap">
+                    {matchedJeongsiRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={10} className="py-5 text-center text-[#938DA3]">
+                          일치하는 원천 레코드가 없습니다.
                         </td>
-                        <td className="py-2.5 px-2 text-right text-[#494459]">{fmtInt(r.quota)}</td>
-                        <td className="py-2.5 px-2 text-right text-[#494459]">
-                          {r.rate !== null ? `${r.rate.toFixed(2)}:1` : '-'}
-                        </td>
-                        <td className="py-2.5 px-2 text-right text-[#494459]">{fmtInt(r.wait)}</td>
-                        <td className="py-2.5 px-2 text-right font-semibold text-[#1F1B2C]">
-                          {r.s70 !== null
-                            ? `${r.s70.toFixed(2)}${r.sMax ? ` / ${r.sMax}` : ''}`
-                            : '-'}
-                        </td>
-                        <td className="py-2.5 px-2 text-right font-semibold text-[#22746A]">
-                          {fmt(r.p50)}
-                        </td>
-                        <td className="py-2.5 px-2 text-right font-extrabold text-[#D45D92]">
-                          {fmt(r.p70)}
-                        </td>
-                        <td className="py-2.5 px-2 text-right text-[#494459]">{fmt(r.eng)}</td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+                    ) : (
+                      matchedJeongsiRows.map((r) => (
+                        <tr key={r.id} className="hover:bg-[#F6F5FA]">
+                          <td className="py-2.5 px-2 text-center font-extrabold text-[#1F1B2C]">
+                            {r.yr}
+                          </td>
+                          <td className="py-2.5 px-2 text-right text-[#494459]">{fmtInt(r.quota)}</td>
+                          <td className="py-2.5 px-2 text-right text-[#494459]">
+                            {r.rate !== null ? `${r.rate.toFixed(2)}:1` : '-'}
+                          </td>
+                          <td className="py-2.5 px-2 text-right text-[#494459]">{fmtInt(r.wait)}</td>
+                          <td className="py-2.5 px-2 text-right font-semibold text-[#1F1B2C]">
+                            {r.s70 !== null
+                              ? `${r.s70.toFixed(2)}${r.sMax ? ` / ${r.sMax}` : ''}`
+                              : '-'}
+                          </td>
+                          <td className="py-2.5 px-2 text-right font-semibold text-[#22746A]">
+                            {fmt(r.p50)}
+                          </td>
+                          <td className="py-2.5 px-2 text-right font-extrabold text-[#D45D92]">
+                            {fmt(r.p70)}
+                          </td>
+                          <td className="py-2.5 px-2 text-right font-extrabold text-[#1E6F64]">
+                            {fmt(r.offAvg)}
+                          </td>
+                          <td className="py-2.5 px-2 text-right text-[#494459]">
+                            {fmt(r.offEng ?? r.eng)}
+                          </td>
+                          <td className="py-2.5 px-2 text-center">
+                            <span
+                              className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                                r.src.includes('입학처')
+                                  ? 'bg-[#E6F5F2] text-[#1E6F64]'
+                                  : 'bg-[#F3F2F7] text-[#5F5A70]'
+                              }`}
+                            >
+                              {r.src}
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Dedicated Subject-Level CSAT Percentile Table */}
+              {subjectRows.length > 0 && (
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <h4 className="text-xs font-extrabold text-[#1F1B2C]">
+                      과목별 수능 백분위 상세 (국어 · 수학 · 탐구 · 영어 · 표준편차)
+                    </h4>
+                    <span className="text-[10.5px] font-semibold text-[#7A748A]">
+                      기준별(어디가 70%컷 vs 입학처 80%평균) 분리 표기
+                    </span>
+                  </div>
+                  <div className="mt-2 overflow-x-auto rounded-2xl ring-1 ring-[#E6E4EE]">
+                    <table className="w-full min-w-[560px] text-[11.5px] tabular-nums border-collapse">
+                      <thead>
+                        <tr className="bg-[#F3F2F7] text-[#494459] border-b border-[#E6E4EE] whitespace-nowrap">
+                          <th className="py-2 px-2 text-center font-bold">학년도</th>
+                          <th className="py-2 px-2 text-left font-bold">발표 기준</th>
+                          <th className="py-2 px-2 text-right font-bold">국어</th>
+                          <th className="py-2 px-2 text-right font-bold">수학</th>
+                          <th className="py-2 px-2 text-right font-bold">탐구</th>
+                          <th className="py-2 px-2 text-right font-bold text-[#1F1B2C]">평균</th>
+                          <th className="py-2 px-2 text-right font-bold">영어(등급)</th>
+                          <th className="py-2 px-2 text-right font-bold">표준편차</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#EFEFF4] whitespace-nowrap">
+                        {subjectRows.map((sr) => (
+                          <tr key={sr.key} className="hover:bg-[#F6F5FA]">
+                            <td className="py-2 px-2 text-center font-extrabold text-[#1F1B2C]">
+                              {sr.yr}
+                            </td>
+                            <td className="py-2 px-2">
+                              <span
+                                className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${sr.badgeCls}`}
+                              >
+                                {sr.basis}
+                              </span>
+                            </td>
+                            <td className="py-2 px-2 text-right font-semibold text-[#1F1B2C]">
+                              {fmt(sr.kor)}
+                            </td>
+                            <td className="py-2 px-2 text-right font-semibold text-[#1F1B2C]">
+                              {fmt(sr.math)}
+                            </td>
+                            <td className="py-2 px-2 text-right font-semibold text-[#1F1B2C]">
+                              {fmt(sr.tam)}
+                            </td>
+                            <td className="py-2 px-2 text-right font-extrabold text-[#1E6F64]">
+                              {fmt(sr.avg)}
+                            </td>
+                            <td className="py-2 px-2 text-right text-[#494459]">
+                              {fmt(sr.eng)}
+                            </td>
+                            <td className="py-2 px-2 text-right font-semibold text-[#494459]">
+                              {sr.stdDev !== null ? `±${sr.stdDev.toFixed(2)}` : '-'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* Std Dev Tightness Callout */}
+              {latestStdRow && latestStdRow.offStd !== null && (
+                <div className="rounded-2xl bg-[#E6F5F2] p-3 text-xs text-[#1E6F64] ring-1 ring-[#C3E6DF]">
+                  <span className="font-extrabold">
+                    합격자 성적 밀집도 ({latestStdRow.yr}학년도 표준편차 ±
+                    {latestStdRow.offStd.toFixed(2)}):{' '}
+                  </span>
+                  <span className="font-semibold text-[#1F1B2C]">
+                    {latestStdRow.offStd <= 1.0
+                      ? '합격자 백분위가 매우 촘촘하게 몰려 있어 커트라인 0.5~1점 차이가 합불을 가르는 구간입니다.'
+                      : latestStdRow.offStd <= 2.0
+                        ? '일반적인 합격 분포입니다. 과목별 유불리(국·수·탐 반영비율) 점검이 유효합니다.'
+                        : '합격자 간 점수 편차가 상대적으로 큰 학과로, 반영비율이 유리한 영역이 있다면 소신 지원을 검토할 수 있습니다.'}
+                  </span>
+                </div>
+              )}
             </div>
           )}
         </div>
+
+        {/* University-Specific Deep Extra Data (Sheet 7) */}
+        {deptExtra &&
+          (Object.keys(deptExtra.mathRatios).length > 0 ||
+            Object.keys(deptExtra.tamguRatios).length > 0 ||
+            deptExtra.quota2027.length > 0) && (
+            <div className="mt-5 rounded-2xl bg-[#FAF9FC] p-4 ring-1 ring-[#E6E4EE] space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-extrabold text-[#1F1B2C]">
+                  {target.univ} 고유 심화 통계 (선택과목 응시비율 · 2027 예고)
+                </h4>
+                <span className="rounded-full bg-[#E6F5F2] px-2 py-0.5 text-[10px] font-bold text-[#1E6F64]">
+                  입학처 공식
+                </span>
+              </div>
+              {renderRatioBars('수학 선택과목 비율 (%)', deptExtra.mathRatios)}
+              {renderRatioBars('탐구 선택과목 비율 (%)', deptExtra.tamguRatios)}
+              {deptExtra.quota2027.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  <div className="text-[11px] font-extrabold text-[#494459]">
+                    2027학년도 모집인원 예고
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {deptExtra.quota2027.map((q, idx) => (
+                      <span
+                        key={`${q.adm}-${idx}`}
+                        className="rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-[#1F1B2C] ring-1 ring-[#E6E4EE] tabular-nums"
+                      >
+                        {q.adm || q.gubun}: {q.val}명
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
         {/* Linked 2028 University Reform Highlights — Flat neutral */}
         {reformItem && (
@@ -425,7 +725,7 @@ export const DeptDetailSheet: React.FC<DeptDetailSheetProps> = ({
                 </>
               )}
               <div className="rounded-xl bg-white p-2.5 ring-1 ring-[#E6E4EE]">
-                <span className="font-extrabold text-[#D45D92]">✦ 고1 수련이 준비 포인트: </span>
+                <span className="font-extrabold text-[#D45D92]">✦ 현 고1(2029학년도 입학) 준비 포인트: </span>
                 <span className="font-medium text-[#1F1B2C]">
                   {reformItem['2029학년도_현고1_준비포인트']}
                 </span>

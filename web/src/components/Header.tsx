@@ -1,5 +1,5 @@
 import React from 'react';
-import { Compass, Download, Heart, HelpCircle } from 'lucide-react';
+import { Compass, Download, Info, HelpCircle } from 'lucide-react';
 import { EXCEL_DOWNLOAD_FILENAME, EXCEL_DOWNLOAD_URL } from '../lib/simulatorEngine';
 
 export type ActiveTab = 'sim' | 'susi' | 'jeongsi' | 'reform';
@@ -21,7 +21,7 @@ export const Header: React.FC<HeaderProps> = ({
     { id: 'sim', label: '2029 맞춤판정' },
     { id: 'susi', label: '수시 DB' },
     { id: 'jeongsi', label: '정시 DB' },
-    { id: 'reform', label: '2028 개편·현황' },
+    { id: 'reform', label: '대학별 가이드' },
   ];
 
   return (
@@ -39,14 +39,14 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="truncate text-[15px] font-extrabold tracking-tight text-[#1F1B2C] whitespace-nowrap">
-                수련 2029 나침반
+                2029 대입 나침반
               </span>
               <span className="hidden sm:inline-block rounded-full bg-[#F3F2F7] px-2 py-0.5 text-[10px] font-bold text-[#5F5A70] whitespace-nowrap">
-                서울 13개교
+                현 고1·2029 입학
               </span>
             </div>
             <p className="truncate text-[11px] font-medium text-[#7A748A] whitespace-nowrap">
-              서울 13개교 · 5등급·통합수능 맞춤 DB
+              서울 13개교 · 5등급제·통합수능 맞춤 DB
             </p>
           </div>
         </button>
@@ -74,7 +74,7 @@ export const Header: React.FC<HeaderProps> = ({
           <a
             href={EXCEL_DOWNLOAD_URL}
             download={EXCEL_DOWNLOAD_FILENAME}
-            title="6시트 완성형 원본 엑셀(.xlsx) 내려받기"
+            title="7시트 완성형 원본 엑셀(.xlsx) 내려받기"
             className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#E6F5F2] px-2.5 py-1.5 text-xs font-bold text-[#1E6F64] whitespace-nowrap ring-1 ring-[#C3E6DF] transition hover:bg-[#D6EFEA] active:scale-95"
           >
             <Download className="h-3.5 w-3.5 shrink-0 text-[#22746A]" />
@@ -85,11 +85,11 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={onOpenDedication}
-            title="동탄 아빠 준희의 응원 노트"
-            aria-label="응원 노트 열기"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#F3F2F7] text-[#D45D92] ring-1 ring-[#E4E2EC] transition hover:bg-[#FCEEF4] active:scale-95"
+            title="적용 대상 및 데이터 기준 안내"
+            aria-label="적용 대상 및 데이터 기준 안내 열기"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#F3F2F7] text-[#5F5A70] ring-1 ring-[#E4E2EC] transition hover:bg-[#EAE8F2] hover:text-[#1F1B2C] active:scale-95"
           >
-            <Heart className="h-4 w-4 fill-[#D45D92]" />
+            <Info className="h-4 w-4" />
           </button>
 
           <button

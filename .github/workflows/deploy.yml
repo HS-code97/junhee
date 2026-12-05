@@ -1,4 +1,4 @@
-name: Deploy Suryeon 2029 Compass to GitHub Pages
+name: Deploy 2029 Admissions Compass to GitHub Pages
 
 on:
   push:

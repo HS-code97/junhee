@@ -1,13 +1,15 @@
 # -*- coding: utf-8 -*-
 """
 서울 13개 대학 3개년 입결 & 2029 맞춤 DB → 모바일 웹 정적 JSON 분할 추출기
-- build_excel.py 와 100% 동일한 데이터/집계/보간 로직을 적용하여
-  web/public/data/*.json 및 다운로드용 원본 .xlsx 에셋을 생성합니다.
+- build_excel.py 와 100% 동일한 데이터/집계/보완/보간 로직을 적용하여
+  web/public/data/*.json (sim_meta_2029, susi_raw, jeongsi_raw, univ_extra, collection_log)
+  및 다운로드용 원본 .xlsx 에셋을 생성합니다.
 """
 from __future__ import annotations
 import json
 import math
 import shutil
+from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -116,29 +118,94 @@ def format_jeongsi_trend(p24: Optional[float], p25: Optional[float], p26: Option
     return "단일연도"
 
 
+def build_univ_extra_payload(df_extra: pd.DataFrame, log_data: Dict[str, Any]) -> Dict[str, Any]:
+    by_univ: Dict[str, Any] = {}
+    univ_logs = log_data.get("universities", {})
+
+    for u in ALL_UNIVS:
+        sub = df_extra[df_extra["대학명"] == u]
+        summary_tables: List[Dict[str, Any]] = []
+        dept_extras: Dict[str, Dict[str, Any]] = {}
+
+        for _, rec in sub.iterrows():
+            yr = clean_num(rec.get("학년도"))
+            gubun = clean_text(rec.get("구분"))
+            adm = clean_text(rec.get("세부전형명"))
+            dept = clean_text(rec.get("모집단위(학과)"))
+            cat = clean_text(rec.get("지표분류"))
+            item = clean_text(rec.get("항목명"))
+            val = rec.get("값")
+            if pd.isna(val):
+                val_clean = ""
+            else:
+                val_clean = val if isinstance(val, (int, float)) else clean_text(val)
+            unit = clean_text(rec.get("단위_및_기준"))
+            src = clean_text(rec.get("출처파일"))
+
+            if cat in ("전형요약", "선발결과요약", "수능등급분포"):
+                summary_tables.append({
+                    "yr": yr,
+                    "gubun": gubun,
+                    "adm": adm,
+                    "dept": dept,
+                    "cat": cat,
+                    "item": item,
+                    "val": val_clean,
+                    "unit": unit,
+                    "src": src,
+                })
+            else:
+                d_entry = dept_extras.setdefault(dept, {
+                    "mathRatios": {},   # { "2026": { "확률과통계": 37.7, ... } }
+                    "tamguRatios": {},  # { "2026": { "사탐": 55.1, ... } }
+                    "quota2027": [],    # [ { "gubun": "정시", "adm": "...", "val": 14 } ]
+                    "stdDev": {},       # { "2024": 0.98, ... }
+                })
+                yr_key = str(yr or "")
+                if cat == "수학선택비율" and isinstance(val_clean, (int, float)):
+                    d_entry["mathRatios"].setdefault(yr_key, {})[item] = round(float(val_clean), 1)
+                elif cat == "탐구선택비율" and isinstance(val_clean, (int, float)):
+                    d_entry["tamguRatios"].setdefault(yr_key, {})[item] = round(float(val_clean), 1)
+                elif cat == "2027모집예고":
+                    d_entry["quota2027"].append({"gubun": gubun, "adm": adm, "val": val_clean})
+                elif cat == "백분위표준편차" and isinstance(val_clean, (int, float)):
+                    d_entry["stdDev"][yr_key] = round(float(val_clean), 2)
+
+        ul = univ_logs.get(u, {})
+        by_univ[u] = {
+            "officialPct": ul.get("official_pct", 0.0),
+            "subjectPctCount": ul.get("subject_pct_count", 0),
+            "extraCount": int(len(sub)),
+            "rawFiles": ul.get("raw_files", []),
+            "summaryTables": summary_tables,
+            "deptExtras": dept_extras,
+        }
+
+    return {"generatedAt": datetime.now().strftime("%Y-%m-%d %H:%M"), "byUniv": by_univ}
+
+
 def main():
     DATA_OUT_DIR.mkdir(parents=True, exist_ok=True)
     DOWNLOAD_OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    df_susi, df_jeongsi = load_all_checkpoints()
+    df_susi, df_jeongsi, df_extra = load_all_checkpoints()
 
-    # Match Sheet 2 & Sheet 3 rounding (2 decimal places for float columns)
-    susi_float_cols = ["경쟁률", "최종등록자_50%컷(9등급)", "최종등록자_70%컷(9등급)", "평균등급", "최초합격컷"]
+    susi_float_cols = [
+        "경쟁률", "최종등록자_50%컷(9등급)", "최종등록자_70%컷(9등급)", "평균등급", "최초합격컷",
+        "실질경쟁률", "수능최저충족률(%)", "충원율(%)", "학생부환산점수_50%컷", "학생부환산점수_70%컷", "최저등급(입학처)",
+    ]
     jeongsi_float_cols = [
-        "경쟁률",
-        "대학환산점수_만점기준",
-        "대학환산점수_50%컷",
-        "대학환산점수_70%컷",
-        "국수탐_평균백분위_50%컷",
-        "국수탐_평균백분위_70%컷",
-        "영어_평균등급",
+        "경쟁률", "대학환산점수_만점기준", "대학환산점수_50%컷", "대학환산점수_70%컷",
+        "국수탐_평균백분위_50%컷", "국수탐_평균백분위_70%컷", "영어_평균등급",
+        "국어_50%컷", "수학_50%컷", "탐구_50%컷", "영어_50%컷", "한국사_50%컷",
+        "국어_70%컷", "수학_70%컷", "탐구_70%컷", "영어_70%컷", "한국사_70%컷",
+        "입학처_국어", "입학처_수학", "입학처_탐구", "입학처_평균백분위", "입학처_영어등급", "입학처_표준편차",
     ]
     for c in susi_float_cols:
         df_susi[c] = df_susi[c].round(2)
     for c in jeongsi_float_cols:
         df_jeongsi[c] = df_jeongsi[c].round(2)
 
-    # 1. Build Raw JSON arrays
     susi_raw: List[Dict[str, Any]] = []
     for idx, rec in enumerate(df_susi.to_dict(orient="records")):
         susi_raw.append({
@@ -158,6 +225,12 @@ def main():
             "c70": clean_num(rec["최종등록자_70%컷(9등급)"], 2),
             "cAvg": clean_num(rec["평균등급"], 2),
             "cInit": clean_num(rec["최초합격컷"], 2),
+            "realRate": clean_num(rec["실질경쟁률"], 2),
+            "minPassRate": clean_num(rec["수능최저충족률(%)"], 1),
+            "replRate": clean_num(rec["충원율(%)"], 1),
+            "sc50": clean_num(rec["학생부환산점수_50%컷"], 2),
+            "sc70": clean_num(rec["학생부환산점수_70%컷"], 2),
+            "cMin": clean_num(rec["최저등급(입학처)"], 2),
             "src": clean_text(rec["출처구분"]),
             "url": clean_text(rec["원본URL_또는_파일명"]),
             "note": clean_text(rec["비고"]),
@@ -184,14 +257,29 @@ def main():
             "p50": clean_num(rec["국수탐_평균백분위_50%컷"], 2),
             "p70": clean_num(rec["국수탐_평균백분위_70%컷"], 2),
             "eng": clean_num(rec["영어_평균등급"], 2),
+            "k50": clean_num(rec["국어_50%컷"], 2),
+            "m50": clean_num(rec["수학_50%컷"], 2),
+            "t50": clean_num(rec["탐구_50%컷"], 2),
+            "e50": clean_num(rec["영어_50%컷"], 2),
+            "h50": clean_num(rec["한국사_50%컷"], 2),
+            "k70": clean_num(rec["국어_70%컷"], 2),
+            "m70": clean_num(rec["수학_70%컷"], 2),
+            "t70": clean_num(rec["탐구_70%컷"], 2),
+            "e70": clean_num(rec["영어_70%컷"], 2),
+            "h70": clean_num(rec["한국사_70%컷"], 2),
+            "offBasis": clean_text(rec["입학처_백분위기준"]),
+            "offK": clean_num(rec["입학처_국어"], 2),
+            "offM": clean_num(rec["입학처_수학"], 2),
+            "offT": clean_num(rec["입학처_탐구"], 2),
+            "offAvg": clean_num(rec["입학처_평균백분위"], 2),
+            "offEng": clean_num(rec["입학처_영어등급"], 2),
+            "offStd": clean_num(rec["입학처_표준편차"], 2),
             "src": clean_text(rec["출처구분"]),
             "url": clean_text(rec["원본URL_또는_파일명"]),
             "note": clean_text(rec["비고"]),
         })
 
-    # 2. Build Sheet 4 Simulator Aggregations (exact match to build_excel.py)
-    # Index raw rows for fast AVERAGEIFS-equivalent lookup
-    from collections import defaultdict
+    # Sheet 4 Susi Simulator Aggregation
     susi_cut_map: Dict[tuple, List[float]] = defaultdict(list)
     susi_note_map: Dict[tuple, str] = {}
     susi_quota26_map: Dict[tuple, Optional[int]] = {}
@@ -249,8 +337,9 @@ def main():
             "note": susi_note_map.get(k_base, ""),
         })
 
-    # Jeongsi simulator aggregation
-    j_pct_map: Dict[tuple, List[float]] = defaultdict(list)
+    # Sheet 4 Jeongsi Simulator Aggregation (70%컷 우선 + 공란 연도 입학처 80%평균 보완)
+    j_p70_map: Dict[tuple, List[float]] = defaultdict(list)
+    j_off_map: Dict[tuple, List[float]] = defaultdict(list)
     j_note_map: Dict[tuple, str] = {}
     j_quota26_map: Dict[tuple, Optional[int]] = {}
     j_rate26_map: Dict[tuple, Optional[float]] = {}
@@ -258,14 +347,17 @@ def main():
     for r in jeongsi_raw:
         k_base = (r["u"], r["gun"], r["adm"], r["stdDept"])
         if r["p70"] is not None and r["p70"] > 0:
-            j_pct_map[(*k_base, r["yr"])].append(r["p70"])
+            j_p70_map[(*k_base, r["yr"])].append(r["p70"])
+        if r["offAvg"] is not None and r["offAvg"] > 0:
+            j_off_map[(*k_base, r["yr"])].append(r["offAvg"])
         if r["note"] and k_base not in j_note_map:
             j_note_map[k_base] = r["note"]
         if r["yr"] == 2026 and k_base not in j_quota26_map:
             j_quota26_map[k_base] = r["quota"]
             j_rate26_map[k_base] = r["rate"]
 
-    j_work = df_jeongsi[df_jeongsi["국수탐_평균백분위_70%컷"].notna()].drop_duplicates(
+    j_has_any = df_jeongsi["국수탐_평균백분위_70%컷"].notna() | df_jeongsi["입학처_평균백분위"].notna()
+    j_work = df_jeongsi[j_has_any].drop_duplicates(
         subset=["대학명", "모집군", "세부전형명", "계열", "표준모집단위명(3개년추적용)"]
     )
 
@@ -279,13 +371,31 @@ def main():
         k_base = (u, gun, adm, d)
 
         vals_by_yr: Dict[int, Optional[float]] = {}
+        src_by_yr: Dict[int, Optional[str]] = {}
         for yr in (2024, 2025, 2026):
-            arr = j_pct_map.get((*k_base, yr), [])
-            vals_by_yr[yr] = sum(arr) / len(arr) if arr else None
+            arr70 = j_p70_map.get((*k_base, yr), [])
+            arroff = j_off_map.get((*k_base, yr), [])
+            if arr70:
+                vals_by_yr[yr] = sum(arr70) / len(arr70)
+                src_by_yr[yr] = "70"
+            elif arroff:
+                vals_by_yr[yr] = sum(arroff) / len(arroff)
+                src_by_yr[yr] = "off80"
+            else:
+                vals_by_yr[yr] = None
+                src_by_yr[yr] = None
 
         p24, p25, p26 = vals_by_yr[2024], vals_by_yr[2025], vals_by_yr[2026]
         valid_pcts = [x for x in (p24, p25, p26) if x is not None]
         avg_pct = sum(valid_pcts) / len(valid_pcts) if valid_pcts else None
+
+        srcs_used = [s for s in (src_by_yr[2024], src_by_yr[2025], src_by_yr[2026]) if s is not None]
+        if "off80" not in srcs_used:
+            basis = "70%컷"
+        elif "70" in srcs_used:
+            basis = "70%컷+80%평균보완"
+        else:
+            basis = "입학처80%평균"
 
         jeongsi_sim.append({
             "id": idx,
@@ -297,6 +407,10 @@ def main():
             "p24": round(p24, 4) if p24 is not None else None,
             "p25": round(p25, 4) if p25 is not None else None,
             "p26": round(p26, 4) if p26 is not None else None,
+            "s24": src_by_yr[2024],
+            "s25": src_by_yr[2025],
+            "s26": src_by_yr[2026],
+            "basis": basis,
             "avg": round(avg_pct, 6) if avg_pct is not None else None,
             "trend": format_jeongsi_trend(p24, p25, p26),
             "q26": j_quota26_map.get(k_base),
@@ -304,13 +418,11 @@ def main():
             "note": j_note_map.get(k_base, ""),
         })
 
-    # 3. Load 2028 Reform & Collection Log
     reform_path = INTERMEDIATE_DIR / "2028_시행계획_13개교.json"
     reform_data = json.loads(reform_path.read_text(encoding="utf-8")) if reform_path.exists() else []
     log_path = INTERMEDIATE_DIR / "collection_log.json"
     log_data = json.loads(log_path.read_text(encoding="utf-8")) if log_path.exists() else {}
 
-    # Build Sheet 1 Dashboard summary
     univ_logs = log_data.get("universities", {})
     dashboard_rows = []
     for u in ALL_UNIVS:
@@ -333,8 +445,11 @@ def main():
             "j25": j25,
             "j26": j26,
             "jTotal": j24 + j25 + j26,
+            "officialPct": ul.get("official_pct", 0.0),
+            "subjectPctCount": ul.get("subject_pct_count", 0),
+            "extraCount": ul.get("extra_count", 0),
             "has2028Pdf": bool(ul.get("has_2028_pdf")),
-            "status": ul.get("status", "부분완료"),
+            "status": ul.get("status", "완료"),
             "notes": ul.get("missing_or_notes", ""),
             "url": ul.get("url", ""),
         })
@@ -344,6 +459,7 @@ def main():
             "generatedAt": datetime.now().strftime("%Y-%m-%d %H:%M"),
             "totalSusi": len(susi_raw),
             "totalJeongsi": len(jeongsi_raw),
+            "totalExtra": len(df_extra),
             "totalRecords": len(susi_raw) + len(jeongsi_raw),
             "susiSimCount": len(susi_sim),
             "jeongsiSimCount": len(jeongsi_sim),
@@ -357,30 +473,29 @@ def main():
         "jeongsiSim": jeongsi_sim,
     }
 
-    # Write compact JSON files
+    univ_extra_payload = build_univ_extra_payload(df_extra, log_data)
+
     (DATA_OUT_DIR / "sim_meta_2029.json").write_text(
-        json.dumps(sim_meta_payload, ensure_ascii=False, separators=(",", ":")),
-        encoding="utf-8",
+        json.dumps(sim_meta_payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
     )
     (DATA_OUT_DIR / "susi_raw.json").write_text(
-        json.dumps(susi_raw, ensure_ascii=False, separators=(",", ":")),
-        encoding="utf-8",
+        json.dumps(susi_raw, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
     )
     (DATA_OUT_DIR / "jeongsi_raw.json").write_text(
-        json.dumps(jeongsi_raw, ensure_ascii=False, separators=(",", ":")),
-        encoding="utf-8",
+        json.dumps(jeongsi_raw, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+    )
+    (DATA_OUT_DIR / "univ_extra.json").write_text(
+        json.dumps(univ_extra_payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
     )
     (DATA_OUT_DIR / "collection_log.json").write_text(
-        json.dumps(log_data, ensure_ascii=False, separators=(",", ":")),
-        encoding="utf-8",
+        json.dumps(log_data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
     )
 
-    # Copy verified Excel workbook into public/downloads/ (ASCII-safe path for GitHub Pages artifact compatibility)
     xlsx_src = OUTPUT_DIR / "서울13개대학_3개년입결_2029맞춤DB.xlsx"
     if xlsx_src.exists():
         shutil.copy2(xlsx_src, DOWNLOAD_OUT_DIR / "seoul13_2029_admissions_db.xlsx")
 
-    for fn in ["sim_meta_2029.json", "susi_raw.json", "jeongsi_raw.json", "collection_log.json"]:
+    for fn in ["sim_meta_2029.json", "susi_raw.json", "jeongsi_raw.json", "univ_extra.json", "collection_log.json"]:
         p = DATA_OUT_DIR / fn
         print(f"[OK] {fn}: {p.stat().st_size:,} bytes")
     print(f"[OK] Excel copied to {DOWNLOAD_OUT_DIR} ({xlsx_src.stat().st_size:,} bytes)")

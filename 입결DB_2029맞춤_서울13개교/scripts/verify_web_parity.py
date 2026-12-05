@@ -80,6 +80,7 @@ def main():
         xl_d = ws4.cell(r, 20).value
         xl_avg = ws4.cell(r, 24).value
         xl_judg = ws4.cell(r, 26).value
+        xl_basis = ws4.cell(r, 27).value
 
         web_judg = eval_jeongsi(item["avg"], mock_pct)
         if xl_u != item["u"] or xl_d != item["d"]:
@@ -88,13 +89,39 @@ def main():
             jeongsi_mismatches.append((r, "avg", xl_avg, item["avg"]))
         elif xl_judg != web_judg:
             jeongsi_mismatches.append((r, "judgment", xl_judg, web_judg))
+        elif xl_basis != item.get("basis"):
+            jeongsi_mismatches.append((r, "basis", xl_basis, item.get("basis")))
 
-    print(f"[PARITY CHECK] 수시 {len(susi_sim):,}건 불일치: {len(susi_mismatches)}건")
-    print(f"[PARITY CHECK] 정시 {len(jeongsi_sim):,}건 불일치: {len(jeongsi_mismatches)}건")
-    if susi_mismatches or jeongsi_mismatches:
+    # Verify Sheet 2, Sheet 3, Sheet 7 row counts vs exported JSONs
+    ws2 = wb["02_수시_3개년DB(원본)"]
+    ws3 = wb["03_정시_3개년DB(원본)"]
+    ws7 = wb["07_대학별_고유심화DB"]
+    susi_raw = json.loads((SIM_JSON_PATH.parent / "susi_raw.json").read_text(encoding="utf-8"))
+    jeongsi_raw = json.loads((SIM_JSON_PATH.parent / "jeongsi_raw.json").read_text(encoding="utf-8"))
+    univ_extra = json.loads((SIM_JSON_PATH.parent / "univ_extra.json").read_text(encoding="utf-8"))
+
+    xl_susi_cnt = ws2.max_row - 1
+    xl_jeongsi_cnt = ws3.max_row - 1
+    xl_extra_cnt = sum(1 for r in ws7.iter_rows(min_row=3, values_only=True) if r[0] is not None)
+    web_extra_cnt = sum(v["extraCount"] for v in univ_extra["byUniv"].values())
+
+    print(f"[PARITY CHECK] 수시 시뮬레이터 {len(susi_sim):,}건 불일치: {len(susi_mismatches)}건")
+    print(f"[PARITY CHECK] 정시 시뮬레이터 {len(jeongsi_sim):,}건 불일치 (basis Col AA 포함): {len(jeongsi_mismatches)}건")
+    print(
+        f"[PARITY CHECK] 원천 레코드 수 일치 — 수시: XL {xl_susi_cnt} vs Web {len(susi_raw)} | "
+        f"정시: XL {xl_jeongsi_cnt} vs Web {len(jeongsi_raw)} | "
+        f"시트7 고유심화: XL {xl_extra_cnt} vs Web {web_extra_cnt}"
+    )
+    if (
+        susi_mismatches
+        or jeongsi_mismatches
+        or xl_susi_cnt != len(susi_raw)
+        or xl_jeongsi_cnt != len(jeongsi_raw)
+        or xl_extra_cnt != web_extra_cnt
+    ):
         print("Sample mismatches:", (susi_mismatches + jeongsi_mismatches)[:5])
         raise SystemExit(1)
-    print("[PASS] 엑셀 4번 시트(COM 계산값) ↔ 웹 시뮬레이터 엔진 100% 일치 확인 완료!")
+    print("[PASS] 엑셀 2·3·4·7번 시트(COM 계산값) ↔ 웹 JSON·시뮬레이터 엔진 100% 일치 확인 완료!")
 
 
 if __name__ == "__main__":

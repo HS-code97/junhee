@@ -51,6 +51,12 @@ SUSI_COLUMNS = [
     "최종등록자_70%컷(9등급)",
     "평균등급",
     "최초합격컷",
+    "실질경쟁률",
+    "수능최저충족률(%)",
+    "충원율(%)",
+    "학생부환산점수_50%컷",
+    "학생부환산점수_70%컷",
+    "최저등급(입학처)",
     "출처구분",
     "원본URL_또는_파일명",
     "비고",
@@ -74,9 +80,39 @@ JEONGSI_COLUMNS = [
     "국수탐_평균백분위_50%컷",
     "국수탐_평균백분위_70%컷",
     "영어_평균등급",
+    "국어_50%컷",
+    "수학_50%컷",
+    "탐구_50%컷",
+    "영어_50%컷",
+    "한국사_50%컷",
+    "국어_70%컷",
+    "수학_70%컷",
+    "탐구_70%컷",
+    "영어_70%컷",
+    "한국사_70%컷",
+    "입학처_백분위기준",
+    "입학처_국어",
+    "입학처_수학",
+    "입학처_탐구",
+    "입학처_평균백분위",
+    "입학처_영어등급",
+    "입학처_표준편차",
     "출처구분",
     "원본URL_또는_파일명",
     "비고",
+]
+
+UNIV_EXTRA_COLUMNS = [
+    "대학명",
+    "학년도",
+    "구분",
+    "세부전형명",
+    "모집단위(학과)",
+    "지표분류",
+    "항목명",
+    "값",
+    "단위_및_기준",
+    "출처파일",
 ]
 
 REFORM_2028_COLUMNS = [
@@ -205,6 +241,9 @@ EXPLICIT_DEPT_MAP: Dict[Tuple[str, str], Tuple[str, str]] = {
     ("건국대", "KU자유전공학부"): ("KU자유전공학부", "2025 신설(무전공)"),
     ("동국대", "열린전공학부(인문)"): ("열린전공학부(인문)", "2025 신설(무전공)"),
     ("동국대", "열린전공학부(자연)"): ("열린전공학부(자연)", "2025 신설(무전공)"),
+    ("동국대", "문화재학과"): ("문화유산학과", "2025 명칭변경(구 문화재학과)"),
+    ("동국대", "국어국문·문예창작학부"): ("국어국문·문예창작학부", ""),
+    ("동국대", "국어국문.문예창작학부"): ("국어국문·문예창작학부", ""),
     ("서강대", "인문학기반자유전공학부"): ("인문학기반자유전공학부", "2025 신설(무전공)"),
     ("서강대", "AI기반자유전공학부"): ("AI기반자유전공학부", "2025 신설(무전공)"),
     ("서강대", "SCIENCE기반자유전공학부"): ("SCIENCE기반자유전공학부", "2025 신설(무전공)"),
@@ -247,7 +286,7 @@ def save_checkpoint_csv(univ: str, kind: str, rows: List[Dict[str, Any]]) -> Pat
     out_path = INTERMEDIATE_DIR / f"{univ}_{kind}_3개년.csv"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     # Deduplicate exact keys while preserving order (prefer 입학처 > 어디가 > 기타)
-    src_rank = {"입학처": 0, "어디가": 1, "기타": 2}
+    src_rank = {"입학처": 0, "입학처+어디가": 1, "어디가": 2, "기타": 3}
     dedup: Dict[Tuple, Dict[str, Any]] = {}
     for r in rows:
         if kind == "수시":
@@ -309,3 +348,28 @@ def save_collection_log(log_data: Dict[str, Any]) -> Path:
     log_path = INTERMEDIATE_DIR / "collection_log.json"
     log_path.write_text(json.dumps(log_data, ensure_ascii=False, indent=2), encoding="utf-8")
     return log_path
+
+
+def save_extra_csv(rows: List[Dict[str, Any]]) -> Path:
+    """Save Sheet 7 (07_대학별_고유심화DB) intermediate CSV."""
+    out_path = INTERMEDIATE_DIR / "univ_extra.csv"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    univ_order = {u: i for i, u in enumerate(ALL_UNIVS)}
+    sorted_rows = sorted(
+        rows,
+        key=lambda x: (
+            univ_order.get(clean_str(x.get("대학명", "")), 99),
+            -int(parse_int(x.get("학년도")) or 0),
+            clean_str(x.get("구분", "")),
+            clean_str(x.get("지표분류", "")),
+            clean_str(x.get("세부전형명", "")),
+            clean_str(x.get("모집단위(학과)", "")),
+            clean_str(x.get("항목명", "")),
+        ),
+    )
+    with open(out_path, "w", encoding="utf-8-sig", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=UNIV_EXTRA_COLUMNS, extrasaction="ignore")
+        writer.writeheader()
+        for r in sorted_rows:
+            writer.writerow({c: ("" if r.get(c) is None else r.get(c)) for c in UNIV_EXTRA_COLUMNS})
+    return out_path

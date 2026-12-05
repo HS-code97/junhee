@@ -22,12 +22,19 @@ export const JeongsiDbTab: React.FC<JeongsiDbTabProps> = ({
   const [univFilter, setUnivFilter] = useState<string>('전체');
   const [gunFilter, setGunFilter] = useState<string>('전체');
   const [trackFilter, setTrackFilter] = useState<string>('전체');
+  const [sourceFilter, setSourceFilter] = useState<'전체' | '입학처' | '어디가'>('전체');
   const [query, setQuery] = useState<string>('');
   const [sortBy, setSortBy] = useState<'default' | 'p70Desc' | 'rateDesc' | 'waitDesc'>('default');
   const [viewMode, setViewMode] = useState<'card' | 'table'>('card');
   const [visibleCount, setVisibleCount] = useState<number>(40);
 
   const qNorm = query.trim().toLowerCase();
+
+  const matchesSource = (src: string) => {
+    if (sourceFilter === '전체') return true;
+    if (sourceFilter === '입학처') return src.includes('입학처');
+    return src === '어디가';
+  };
 
   const univCounts = useMemo(() => {
     const map: Record<string, number> = {};
@@ -36,6 +43,7 @@ export const JeongsiDbTab: React.FC<JeongsiDbTabProps> = ({
       if (yearFilter !== '전체' && String(r.yr) !== yearFilter) continue;
       if (gunFilter !== '전체' && r.gun !== gunFilter) continue;
       if (trackFilter !== '전체' && r.tr !== trackFilter) continue;
+      if (!matchesSource(r.src)) continue;
       if (
         qNorm &&
         !r.dept.toLowerCase().includes(qNorm) &&
@@ -48,7 +56,7 @@ export const JeongsiDbTab: React.FC<JeongsiDbTabProps> = ({
       map[r.u] = (map[r.u] || 0) + 1;
     }
     return map;
-  }, [rows, yearFilter, gunFilter, trackFilter, qNorm]);
+  }, [rows, yearFilter, gunFilter, trackFilter, sourceFilter, qNorm]);
 
   const totalBeforeUniv = useMemo(
     () => Object.values(univCounts).reduce((acc, v) => acc + v, 0),
@@ -62,6 +70,7 @@ export const JeongsiDbTab: React.FC<JeongsiDbTabProps> = ({
       if (univFilter !== '전체' && r.u !== univFilter) return false;
       if (gunFilter !== '전체' && r.gun !== gunFilter) return false;
       if (trackFilter !== '전체' && r.tr !== trackFilter) return false;
+      if (!matchesSource(r.src)) return false;
       if (
         qNorm &&
         !r.dept.toLowerCase().includes(qNorm) &&
@@ -75,21 +84,21 @@ export const JeongsiDbTab: React.FC<JeongsiDbTabProps> = ({
     });
 
     if (sortBy === 'p70Desc') {
-      list.sort((a, b) => (b.p70 ?? -1) - (a.p70 ?? -1));
+      list.sort((a, b) => (b.p70 ?? b.offAvg ?? -1) - (a.p70 ?? a.offAvg ?? -1));
     } else if (sortBy === 'rateDesc') {
       list.sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1));
     } else if (sortBy === 'waitDesc') {
       list.sort((a, b) => (b.wait ?? -1) - (a.wait ?? -1));
     }
     return list;
-  }, [rows, yearFilter, univFilter, gunFilter, trackFilter, qNorm, sortBy]);
+  }, [rows, yearFilter, univFilter, gunFilter, trackFilter, sourceFilter, qNorm, sortBy]);
 
   if (loading || !rows) {
     return (
       <div className="glass-card rounded-[24px] py-16 text-center ring-1 ring-[#E6E4EE]">
         <div className="mx-auto h-7 w-7 animate-spin rounded-full border-3 border-[#E4E2EC] border-t-[#1F1B2C]" />
         <p className="mt-3 text-xs font-bold text-[#5F5A70]">
-          정시 3개년 원천 데이터베이스(2,149건)를 불러오는 중...
+          정시 3개년 원천 데이터베이스(2,282건)를 불러오는 중...
         </p>
       </div>
     );
@@ -245,6 +254,24 @@ export const JeongsiDbTab: React.FC<JeongsiDbTabProps> = ({
               <option value="자유전공">자유전공</option>
               <option value="예체능">예체능</option>
             </select>
+
+            <select
+              aria-label="출처 선택"
+              value={sourceFilter}
+              onChange={(e) => {
+                setSourceFilter(e.target.value as '전체' | '입학처' | '어디가');
+                setVisibleCount(40);
+              }}
+              className={`rounded-xl px-2.5 py-1.5 text-xs font-bold ring-1 focus:outline-none transition ${
+                sourceFilter !== '전체'
+                  ? 'bg-[#1E6F64] text-white ring-[#1E6F64]'
+                  : 'bg-[#F3F2F7] text-[#494459] ring-[#E4E2EC]'
+              }`}
+            >
+              <option value="전체">출처: 전체</option>
+              <option value="입학처">입학처 공식 포함</option>
+              <option value="어디가">어디가(adiga)</option>
+            </select>
           </div>
 
           <select
@@ -254,7 +281,7 @@ export const JeongsiDbTab: React.FC<JeongsiDbTabProps> = ({
             className="rounded-xl bg-[#F3F2F7] px-2.5 py-1.5 text-xs font-bold text-[#494459] ring-1 ring-[#E4E2EC] focus:outline-none"
           >
             <option value="default">대학·연도 기본순</option>
-            <option value="p70Desc">국수탐 백분위70% 높은순</option>
+            <option value="p70Desc">백분위(70%·80%평균) 높은순</option>
             <option value="rateDesc">경쟁률 높은순</option>
             <option value="waitDesc">충원합격 많은순</option>
           </select>
@@ -270,7 +297,7 @@ export const JeongsiDbTab: React.FC<JeongsiDbTabProps> = ({
             </span>
           )}
         </span>
-        {(univFilter !== '전체' || yearFilter !== '전체' || gunFilter !== '전체' || trackFilter !== '전체' || query) && (
+        {(univFilter !== '전체' || yearFilter !== '전체' || gunFilter !== '전체' || trackFilter !== '전체' || sourceFilter !== '전체' || query) && (
           <button
             type="button"
             onClick={() => {
@@ -278,6 +305,7 @@ export const JeongsiDbTab: React.FC<JeongsiDbTabProps> = ({
               setUnivFilter('전체');
               setGunFilter('전체');
               setTrackFilter('전체');
+              setSourceFilter('전체');
               setQuery('');
               setVisibleCount(40);
             }}
@@ -295,6 +323,14 @@ export const JeongsiDbTab: React.FC<JeongsiDbTabProps> = ({
               badgeBg: 'bg-[#F2F1F7]',
               badgeText: 'text-[#1F1B2C]',
             };
+            const isOfficial = r.src.includes('입학처');
+            const hasOffSub = r.offK !== null || r.offM !== null || r.offT !== null;
+            const has70Sub = r.k70 !== null || r.m70 !== null || r.t70 !== null;
+            const subK = hasOffSub ? r.offK : r.k70;
+            const subM = hasOffSub ? r.offM : r.m70;
+            const subT = hasOffSub ? r.offT : r.t70;
+            const subEng = r.offEng ?? r.eng;
+
             return (
               <div
                 key={r.id}
@@ -323,8 +359,17 @@ export const JeongsiDbTab: React.FC<JeongsiDbTabProps> = ({
                     <span className="rounded-lg bg-[#F6F5FA] px-2 py-0.5 text-[11px] font-semibold text-[#5F5A70]">
                       {r.gun}군 · {r.tr}
                     </span>
+                    <span
+                      className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                        isOfficial
+                          ? 'bg-[#E6F5F2] text-[#1E6F64]'
+                          : 'bg-[#F3F2F7] text-[#7A748A]'
+                      }`}
+                    >
+                      {r.src}
+                    </span>
                   </div>
-                  <span className="text-[11px] text-[#7A748A] tabular-nums">
+                  <span className="text-[11px] text-[#7A748A] tabular-nums shrink-0">
                     모집 {fmtInt(r.quota)} · 경쟁 {r.rate !== null ? `${r.rate.toFixed(1)}:1` : '-'} · 충원{' '}
                     {fmtInt(r.wait)}
                   </span>
@@ -352,25 +397,82 @@ export const JeongsiDbTab: React.FC<JeongsiDbTabProps> = ({
                   <div className="rounded-2xl bg-[#F6F5FA] p-2.5 ring-1 ring-[#EAE8F2]">
                     <div className="flex items-center justify-between text-[10px] font-bold text-[#5F5A70]">
                       <span>국수탐 백분위</span>
-                      <span>영어(9등급) {fmt(r.eng, 1)}</span>
+                      <span>영어(9등급) {fmt(subEng, 1)}</span>
                     </div>
                     <div className="mt-1 flex items-baseline justify-between text-xs">
-                      <span className="text-[#7A748A]">50%컷</span>
-                      <span className="font-bold text-[#22746A]">{fmt(r.p50)}</span>
+                      <span className="text-[#7A748A]">
+                        {r.p50 === null && r.offAvg !== null && r.p70 !== null ? '입학처 80%평균' : '50%컷'}
+                      </span>
+                      <span className="font-bold text-[#22746A]">
+                        {r.p50 !== null
+                          ? fmt(r.p50)
+                          : r.offAvg !== null && r.p70 !== null
+                            ? fmt(r.offAvg)
+                            : '-'}
+                      </span>
                     </div>
                     <div className="flex items-baseline justify-between text-xs">
-                      <span className="text-[#5F5A70]">70%컷</span>
-                      <span className="font-extrabold text-[#D45D92]">{fmt(r.p70)}</span>
+                      {r.p70 !== null ? (
+                        <>
+                          <span className="text-[#5F5A70]">70%컷</span>
+                          <span className="font-extrabold text-[#D45D92]">{fmt(r.p70)}</span>
+                        </>
+                      ) : r.offAvg !== null ? (
+                        <>
+                          <span className="rounded bg-[#E6F5F2] px-1 py-0.5 text-[10px] font-bold text-[#1E6F64]">
+                            입학처 80%평균
+                          </span>
+                          <span className="font-extrabold text-[#1E6F64]">{fmt(r.offAvg)}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="text-[#5F5A70]">70%컷</span>
+                          <span className="font-extrabold text-[#D45D92]">-</span>
+                        </>
+                      )}
                     </div>
+                    {r.p70 !== null && r.p50 !== null && r.offAvg !== null && (
+                      <div className="mt-0.5 flex items-baseline justify-between text-[10.5px] text-[#1E6F64]">
+                        <span>입학처 80%평균</span>
+                        <span className="font-bold">{fmt(r.offAvg)}</span>
+                      </div>
+                    )}
                   </div>
                 </div>
+
+                {/* Subject-level Percentile Mini Strip */}
+                {(hasOffSub || has70Sub || r.offStd !== null) && (
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-1 rounded-xl bg-[#FAF9FC] px-2.5 py-1.5 text-[11px] ring-1 ring-[#EAE8F2] tabular-nums">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[#494459]">
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                          hasOffSub
+                            ? 'bg-[#E6F5F2] text-[#1E6F64]'
+                            : 'bg-[#EFEFF4] text-[#5F5A70]'
+                        }`}
+                      >
+                        {hasOffSub ? '입학처 80%평균' : '어디가 70%컷'}
+                      </span>
+                      <span>
+                        국 <strong className="text-[#1F1B2C]">{fmt(subK, 1)}</strong> · 수{' '}
+                        <strong className="text-[#1F1B2C]">{fmt(subM, 1)}</strong> · 탐{' '}
+                        <strong className="text-[#1F1B2C]">{fmt(subT, 1)}</strong>
+                      </span>
+                    </div>
+                    {r.offStd !== null && (
+                      <span className="rounded bg-[#F3F2F7] px-1.5 py-0.5 text-[10px] font-bold text-[#494459]">
+                        표준편차 ±{r.offStd.toFixed(2)}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}
         </div>
       ) : (
         <div className="glass-card overflow-x-auto rounded-[22px] ring-1 ring-[#E6E4EE]">
-          <table className="w-full min-w-[820px] text-xs tabular-nums border-collapse">
+          <table className="w-full min-w-[980px] text-xs tabular-nums border-collapse">
             <thead>
               <tr className="bg-[#F3F2F7] text-[#494459] border-b border-[#E6E4EE]">
                 <th className="py-2.5 px-2 text-center font-extrabold">연도</th>
@@ -379,42 +481,71 @@ export const JeongsiDbTab: React.FC<JeongsiDbTabProps> = ({
                 <th className="py-2.5 px-2.5 text-left font-extrabold">모집단위</th>
                 <th className="py-2.5 px-2 text-right font-extrabold">모집</th>
                 <th className="py-2.5 px-2 text-right font-extrabold">경쟁률</th>
-                <th className="py-2.5 px-2 text-right font-extrabold">만점</th>
                 <th className="py-2.5 px-2 text-right font-extrabold">환산70%</th>
                 <th className="py-2.5 px-2 text-right font-extrabold text-[#22746A]">백분위50%</th>
                 <th className="py-2.5 px-2 text-right font-extrabold text-[#D45D92]">백분위70%</th>
-                <th className="py-2.5 px-2 text-right font-extrabold">영어(9등급)</th>
+                <th className="py-2.5 px-2 text-right font-extrabold text-[#1E6F64]">80%평균(표편)</th>
+                <th className="py-2.5 px-2 text-center font-extrabold">국·수·탐</th>
+                <th className="py-2.5 px-2 text-right font-extrabold">영어</th>
+                <th className="py-2.5 px-2 text-center font-extrabold">출처</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EFEFF4]">
-              {filtered.slice(0, visibleCount).map((r) => (
-                <tr
-                  key={r.id}
-                  onClick={() =>
-                    onSelectDetail({
-                      mode: 'jeongsi',
-                      univ: r.u,
-                      gun: r.gun,
-                      adm: r.adm,
-                      stdDept: r.stdDept,
-                      track: r.tr,
-                    })
-                  }
-                  className="cursor-pointer hover:bg-[#F6F5FA]"
-                >
-                  <td className="py-2 px-2 text-center font-bold text-[#494459]">{r.yr}</td>
-                  <td className="py-2 px-2 text-center font-bold text-[#1F1B2C]">{r.u}</td>
-                  <td className="py-2 px-1.5 text-center font-semibold text-[#5F5A70]">{r.gun}</td>
-                  <td className="py-2 px-2.5 font-bold text-[#1F1B2C]">{r.dept}</td>
-                  <td className="py-2 px-2 text-right text-[#494459]">{fmtInt(r.quota)}</td>
-                  <td className="py-2 px-2 text-right text-[#494459]">{fmt(r.rate)}</td>
-                  <td className="py-2 px-2 text-right text-[#8C879C]">{fmtInt(r.sMax)}</td>
-                  <td className="py-2 px-2 text-right font-bold text-[#1F1B2C]">{fmt(r.s70)}</td>
-                  <td className="py-2 px-2 text-right font-semibold text-[#22746A]">{fmt(r.p50)}</td>
-                  <td className="py-2 px-2 text-right font-extrabold text-[#D45D92]">{fmt(r.p70)}</td>
-                  <td className="py-2 px-2 text-right text-[#494459]">{fmt(r.eng, 1)}</td>
-                </tr>
-              ))}
+              {filtered.slice(0, visibleCount).map((r) => {
+                const hasOffSub = r.offK !== null || r.offM !== null || r.offT !== null;
+                const sk = hasOffSub ? r.offK : r.k70;
+                const sm = hasOffSub ? r.offM : r.m70;
+                const st = hasOffSub ? r.offT : r.t70;
+                return (
+                  <tr
+                    key={r.id}
+                    onClick={() =>
+                      onSelectDetail({
+                        mode: 'jeongsi',
+                        univ: r.u,
+                        gun: r.gun,
+                        adm: r.adm,
+                        stdDept: r.stdDept,
+                        track: r.tr,
+                      })
+                    }
+                    className="cursor-pointer hover:bg-[#F6F5FA]"
+                  >
+                    <td className="py-2 px-2 text-center font-bold text-[#494459]">{r.yr}</td>
+                    <td className="py-2 px-2 text-center font-bold text-[#1F1B2C]">{r.u}</td>
+                    <td className="py-2 px-1.5 text-center font-semibold text-[#5F5A70]">{r.gun}</td>
+                    <td className="py-2 px-2.5 font-bold text-[#1F1B2C]">{r.dept}</td>
+                    <td className="py-2 px-2 text-right text-[#494459]">{fmtInt(r.quota)}</td>
+                    <td className="py-2 px-2 text-right text-[#494459]">{fmt(r.rate)}</td>
+                    <td className="py-2 px-2 text-right font-bold text-[#1F1B2C]">{fmt(r.s70)}</td>
+                    <td className="py-2 px-2 text-right font-semibold text-[#22746A]">{fmt(r.p50)}</td>
+                    <td className="py-2 px-2 text-right font-extrabold text-[#D45D92]">
+                      {r.p70 !== null ? fmt(r.p70) : '-'}
+                    </td>
+                    <td className="py-2 px-2 text-right font-bold text-[#1E6F64]">
+                      {r.offAvg !== null ? fmt(r.offAvg) : '-'}
+                      {r.offStd !== null ? ` (±${r.offStd.toFixed(2)})` : ''}
+                    </td>
+                    <td className="py-2 px-2 text-center text-[11px] text-[#494459]">
+                      {sk !== null || sm !== null || st !== null
+                        ? `${fmt(sk, 0)} / ${fmt(sm, 0)} / ${fmt(st, 0)}`
+                        : '-'}
+                    </td>
+                    <td className="py-2 px-2 text-right text-[#494459]">{fmt(r.offEng ?? r.eng, 1)}</td>
+                    <td className="py-2 px-2 text-center">
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                          r.src.includes('입학처')
+                            ? 'bg-[#E6F5F2] text-[#1E6F64]'
+                            : 'bg-[#F3F2F7] text-[#7A748A]'
+                        }`}
+                      >
+                        {r.src}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

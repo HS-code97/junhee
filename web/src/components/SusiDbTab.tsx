@@ -22,12 +22,19 @@ export const SusiDbTab: React.FC<SusiDbTabProps> = ({
   const [univFilter, setUnivFilter] = useState<string>('전체');
   const [typeFilter, setTypeFilter] = useState<string>('전체');
   const [trackFilter, setTrackFilter] = useState<string>('전체');
+  const [sourceFilter, setSourceFilter] = useState<'전체' | '입학처' | '어디가'>('전체');
   const [query, setQuery] = useState<string>('');
   const [sortBy, setSortBy] = useState<'default' | 'c70Asc' | 'rateDesc' | 'waitDesc'>('default');
   const [viewMode, setViewMode] = useState<'card' | 'table'>('card');
   const [visibleCount, setVisibleCount] = useState<number>(40);
 
   const qNorm = query.trim().toLowerCase();
+
+  const matchesSource = (src: string) => {
+    if (sourceFilter === '전체') return true;
+    if (sourceFilter === '입학처') return src.includes('입학처');
+    return src === '어디가';
+  };
 
   const univCounts = useMemo(() => {
     const map: Record<string, number> = {};
@@ -36,6 +43,7 @@ export const SusiDbTab: React.FC<SusiDbTabProps> = ({
       if (yearFilter !== '전체' && String(r.yr) !== yearFilter) continue;
       if (typeFilter !== '전체' && r.t !== typeFilter) continue;
       if (trackFilter !== '전체' && r.tr !== trackFilter) continue;
+      if (!matchesSource(r.src)) continue;
       if (
         qNorm &&
         !r.dept.toLowerCase().includes(qNorm) &&
@@ -48,7 +56,7 @@ export const SusiDbTab: React.FC<SusiDbTabProps> = ({
       map[r.u] = (map[r.u] || 0) + 1;
     }
     return map;
-  }, [rows, yearFilter, typeFilter, trackFilter, qNorm]);
+  }, [rows, yearFilter, typeFilter, trackFilter, sourceFilter, qNorm]);
 
   const totalBeforeUniv = useMemo(
     () => Object.values(univCounts).reduce((acc, v) => acc + v, 0),
@@ -62,6 +70,7 @@ export const SusiDbTab: React.FC<SusiDbTabProps> = ({
       if (univFilter !== '전체' && r.u !== univFilter) return false;
       if (typeFilter !== '전체' && r.t !== typeFilter) return false;
       if (trackFilter !== '전체' && r.tr !== trackFilter) return false;
+      if (!matchesSource(r.src)) return false;
       if (
         qNorm &&
         !r.dept.toLowerCase().includes(qNorm) &&
@@ -82,14 +91,14 @@ export const SusiDbTab: React.FC<SusiDbTabProps> = ({
       list.sort((a, b) => (b.wait ?? -1) - (a.wait ?? -1));
     }
     return list;
-  }, [rows, yearFilter, univFilter, typeFilter, trackFilter, qNorm, sortBy]);
+  }, [rows, yearFilter, univFilter, typeFilter, trackFilter, sourceFilter, qNorm, sortBy]);
 
   if (loading || !rows) {
     return (
       <div className="glass-card rounded-[24px] py-16 text-center ring-1 ring-[#E6E4EE]">
         <div className="mx-auto h-7 w-7 animate-spin rounded-full border-3 border-[#E4E2EC] border-t-[#1F1B2C]" />
         <p className="mt-3 text-xs font-bold text-[#5F5A70]">
-          수시 3개년 원천 데이터베이스(4,396건)를 불러오는 중...
+          수시 3개년 원천 데이터베이스(4,894건)를 불러오는 중...
         </p>
       </div>
     );
@@ -245,6 +254,24 @@ export const SusiDbTab: React.FC<SusiDbTabProps> = ({
               <option value="자유전공">자유전공</option>
               <option value="예체능">예체능</option>
             </select>
+
+            <select
+              aria-label="출처 선택"
+              value={sourceFilter}
+              onChange={(e) => {
+                setSourceFilter(e.target.value as '전체' | '입학처' | '어디가');
+                setVisibleCount(40);
+              }}
+              className={`rounded-xl px-2.5 py-1.5 text-xs font-bold ring-1 focus:outline-none transition ${
+                sourceFilter !== '전체'
+                  ? 'bg-[#1E6F64] text-white ring-[#1E6F64]'
+                  : 'bg-[#F3F2F7] text-[#494459] ring-[#E4E2EC]'
+              }`}
+            >
+              <option value="전체">출처: 전체</option>
+              <option value="입학처">입학처 공식 포함</option>
+              <option value="어디가">어디가(adiga)</option>
+            </select>
           </div>
 
           <select
@@ -270,7 +297,7 @@ export const SusiDbTab: React.FC<SusiDbTabProps> = ({
             </span>
           )}
         </span>
-        {(univFilter !== '전체' || yearFilter !== '전체' || typeFilter !== '전체' || trackFilter !== '전체' || query) && (
+        {(univFilter !== '전체' || yearFilter !== '전체' || typeFilter !== '전체' || trackFilter !== '전체' || sourceFilter !== '전체' || query) && (
           <button
             type="button"
             onClick={() => {
@@ -278,6 +305,7 @@ export const SusiDbTab: React.FC<SusiDbTabProps> = ({
               setUnivFilter('전체');
               setTypeFilter('전체');
               setTrackFilter('전체');
+              setSourceFilter('전체');
               setQuery('');
               setVisibleCount(40);
             }}
@@ -324,7 +352,13 @@ export const SusiDbTab: React.FC<SusiDbTabProps> = ({
                       {r.t} · {r.tr}
                     </span>
                   </div>
-                  <span className="rounded-md bg-[#F6F5FA] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#8C879C]">
+                  <span
+                    className={`rounded-md px-1.5 py-0.5 text-[10.5px] font-bold ${
+                      r.src.includes('입학처')
+                        ? 'bg-[#E6F5F2] text-[#1E6F64]'
+                        : 'bg-[#F6F5FA] text-[#8C879C]'
+                    }`}
+                  >
                     {r.src}
                   </span>
                 </div>
@@ -352,13 +386,53 @@ export const SusiDbTab: React.FC<SusiDbTabProps> = ({
                     <div className="mt-0.5 text-sm font-extrabold text-[#D45D92]">{fmt(r.c70)}</div>
                   </div>
                 </div>
+
+                {(r.realRate !== null ||
+                  r.minPassRate !== null ||
+                  r.replRate !== null ||
+                  r.sc70 !== null ||
+                  r.cAvg !== null ||
+                  r.cMin !== null) && (
+                  <div className="mt-2 flex flex-wrap gap-1 text-[10.5px] font-bold tabular-nums">
+                    {r.realRate !== null && (
+                      <span className="rounded-lg bg-[#E6F5F2] px-2 py-0.5 text-[#1E6F64]">
+                        실질경쟁 {r.realRate.toFixed(2)}:1
+                      </span>
+                    )}
+                    {r.minPassRate !== null && (
+                      <span className="rounded-lg bg-[#F0EBFC] px-2 py-0.5 text-[#553F99]">
+                        최저충족 {r.minPassRate.toFixed(1)}%
+                      </span>
+                    )}
+                    {r.replRate !== null && (
+                      <span className="rounded-lg bg-[#F3F2F7] px-2 py-0.5 text-[#494459]">
+                        충원율 {r.replRate.toFixed(1)}%
+                      </span>
+                    )}
+                    {r.sc70 !== null && (
+                      <span className="rounded-lg bg-[#F3F2F7] px-2 py-0.5 text-[#494459]">
+                        환산70% {r.sc70.toFixed(1)}
+                      </span>
+                    )}
+                    {r.cAvg !== null && (
+                      <span className="rounded-lg bg-[#F3F2F7] px-2 py-0.5 text-[#494459]">
+                        평균 {r.cAvg.toFixed(2)}
+                      </span>
+                    )}
+                    {r.cMin !== null && (
+                      <span className="rounded-lg bg-[#F3F2F7] px-2 py-0.5 text-[#494459]">
+                        최저 {r.cMin.toFixed(2)}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}
         </div>
       ) : (
         <div className="glass-card overflow-x-auto rounded-[22px] ring-1 ring-[#E6E4EE]">
-          <table className="w-full min-w-[720px] text-xs tabular-nums border-collapse">
+          <table className="w-full min-w-[920px] text-xs tabular-nums border-collapse">
             <thead>
               <tr className="bg-[#F3F2F7] text-[#494459] border-b border-[#E6E4EE]">
                 <th className="py-2.5 px-2.5 text-center font-extrabold">연도</th>
@@ -368,9 +442,12 @@ export const SusiDbTab: React.FC<SusiDbTabProps> = ({
                 <th className="py-2.5 px-2.5 text-left font-extrabold">모집단위</th>
                 <th className="py-2.5 px-2 text-right font-extrabold">모집</th>
                 <th className="py-2.5 px-2 text-right font-extrabold">경쟁률</th>
-                <th className="py-2.5 px-2 text-right font-extrabold">충원</th>
+                <th className="py-2.5 px-2 text-right font-extrabold text-[#1E6F64]">실질경쟁</th>
+                <th className="py-2.5 px-2 text-right font-extrabold text-[#553F99]">최저충족</th>
+                <th className="py-2.5 px-2 text-right font-extrabold">충원(률)</th>
                 <th className="py-2.5 px-2 text-right font-extrabold text-[#6350A8]">50%컷(9등급)</th>
                 <th className="py-2.5 px-2.5 text-right font-extrabold text-[#D45D92]">70%컷(9등급)</th>
+                <th className="py-2.5 px-2 text-center font-extrabold">출처</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EFEFF4]">
@@ -396,10 +473,30 @@ export const SusiDbTab: React.FC<SusiDbTabProps> = ({
                   <td className="py-2 px-2.5 font-bold text-[#1F1B2C]">{r.dept}</td>
                   <td className="py-2 px-2 text-right text-[#494459]">{fmtInt(r.quota)}</td>
                   <td className="py-2 px-2 text-right text-[#494459]">{fmt(r.rate)}</td>
-                  <td className="py-2 px-2 text-right text-[#494459]">{fmtInt(r.wait)}</td>
+                  <td className="py-2 px-2 text-right font-semibold text-[#1E6F64]">
+                    {fmt(r.realRate)}
+                  </td>
+                  <td className="py-2 px-2 text-right font-semibold text-[#553F99]">
+                    {r.minPassRate !== null ? `${r.minPassRate.toFixed(1)}%` : '-'}
+                  </td>
+                  <td className="py-2 px-2 text-right text-[#494459]">
+                    {fmtInt(r.wait)}
+                    {r.replRate !== null ? ` (${r.replRate.toFixed(0)}%)` : ''}
+                  </td>
                   <td className="py-2 px-2 text-right font-bold text-[#6350A8]">{fmt(r.c50)}</td>
                   <td className="py-2 px-2.5 text-right font-extrabold text-[#D45D92]">
                     {fmt(r.c70)}
+                  </td>
+                  <td className="py-2 px-2 text-center">
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                        r.src.includes('입학처')
+                          ? 'bg-[#E6F5F2] text-[#1E6F64]'
+                          : 'bg-[#F3F2F7] text-[#7A748A]'
+                      }`}
+                    >
+                      {r.src}
+                    </span>
                   </td>
                 </tr>
               ))}

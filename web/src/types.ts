@@ -51,6 +51,10 @@ export interface JeongsiSimRow {
   p24: number | null;
   p25: number | null;
   p26: number | null;
+  s24?: '70' | 'off80' | null;
+  s25?: '70' | 'off80' | null;
+  s26?: '70' | 'off80' | null;
+  basis?: '70%컷' | '70%컷+80%평균보완' | '입학처80%평균' | string;
   avg: number | null;
   trend: string;
   q26: number | null;
@@ -75,6 +79,12 @@ export interface SusiRawRow {
   c70: number | null;
   cAvg: number | null;
   cInit: number | null;
+  realRate: number | null;
+  minPassRate: number | null;
+  replRate: number | null;
+  sc50: number | null;
+  sc70: number | null;
+  cMin: number | null;
   src: string;
   url: string;
   note: string;
@@ -99,6 +109,23 @@ export interface JeongsiRawRow {
   p50: number | null;
   p70: number | null;
   eng: number | null;
+  k50: number | null;
+  m50: number | null;
+  t50: number | null;
+  e50: number | null;
+  h50: number | null;
+  k70: number | null;
+  m70: number | null;
+  t70: number | null;
+  e70: number | null;
+  h70: number | null;
+  offBasis: string;
+  offK: number | null;
+  offM: number | null;
+  offT: number | null;
+  offAvg: number | null;
+  offEng: number | null;
+  offStd: number | null;
   src: string;
   url: string;
   note: string;
@@ -126,6 +153,9 @@ export interface DashboardUnivRow {
   j25: number;
   j26: number;
   jTotal: number;
+  officialPct: number;
+  subjectPctCount: number;
+  extraCount: number;
   has2028Pdf: boolean;
   status: string;
   notes: string;
@@ -137,6 +167,7 @@ export interface SimMetaPayload {
     generatedAt: string;
     totalSusi: number;
     totalJeongsi: number;
+    totalExtra?: number;
     totalRecords: number;
     susiSimCount: number;
     jeongsiSimCount: number;
@@ -170,4 +201,37 @@ export interface CollectionLogPayload {
     변동구분: string;
     비고: string;
   }>;
+}
+
+export interface UnivExtraSummaryItem {
+  yr: number | null;
+  gubun: string;
+  adm: string;
+  dept: string;
+  cat: string;
+  item: string;
+  val: string | number;
+  unit: string;
+  src: string;
+}
+
+export interface UnivDeptExtra {
+  mathRatios: Record<string, Record<string, number>>;
+  tamguRatios: Record<string, Record<string, number>>;
+  quota2027: Array<{ gubun: string; adm: string; val: string | number }>;
+  stdDev: Record<string, number>;
+}
+
+export interface UnivExtraUnivEntry {
+  officialPct: number;
+  subjectPctCount: number;
+  extraCount: number;
+  rawFiles: string[];
+  summaryTables: UnivExtraSummaryItem[];
+  deptExtras: Record<string, UnivDeptExtra>;
+}
+
+export interface UnivExtraPayload {
+  generatedAt: string;
+  byUniv: Record<string, UnivExtraUnivEntry>;
 }

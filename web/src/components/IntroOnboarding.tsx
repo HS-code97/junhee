@@ -7,7 +7,6 @@ import {
   Compass,
   BookOpenCheck,
   Download,
-  Heart,
   CheckCircle2,
   AlertCircle,
 } from 'lucide-react';
@@ -58,7 +57,7 @@ export const IntroOnboarding: React.FC<IntroOnboardingProps> = ({
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-bold tracking-tight text-[#1F1B2C] ring-1 ring-[#E6E4EE]">
               <Sparkles className="h-3.5 w-3.5 text-[#D45D92]" />
-              SURYEON&apos;S COMPASS 2029
+              현 고1 · 2029학년도 대입
             </span>
             {!loading && (
               <button
@@ -107,26 +106,23 @@ export const IntroOnboarding: React.FC<IntroOnboardingProps> = ({
           <div className="glass-card rounded-[26px] p-6 ring-1 ring-[#E6E4EE] transition-all">
             {step === 0 && (
               <div className="space-y-4">
-                <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E4DBFA] text-[#D45D92] animate-float-slow">
-                  <Heart className="h-6 w-6 fill-[#D45D92]" />
+                <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E4DBFA] text-[#1F1B2C] animate-float-slow">
+                  <Compass className="h-6 w-6" />
                 </div>
                 <div className="space-y-1.5">
                   <p className="text-xs font-bold tracking-wide text-[#D45D92]">
-                    2029학년도 대입 맞춤 입결 &amp; 전형 나침반
+                    현 고1(2029학년도 대학 입학 예정) 전용
                   </p>
                   <h1 className="text-[22px] leading-snug font-extrabold tracking-tight text-[#1F1B2C]">
-                    수련이의 빛나는
+                    서울 주요 13개 대학
                     <br />
-                    스무 살 봄을 응원하며
+                    2029 대입 입결 나침반
                   </h1>
                 </div>
 
                 <div className="rounded-2xl bg-[#F6F5FA] p-4 ring-1 ring-[#E8E6F0]">
                   <p className="text-[13.5px] leading-relaxed text-[#494459]">
-                    &ldquo;2028 대입개편이라는 새로운 길 앞에서, 수련이가 흔들림 없이 자기만의 속도로 꿈을 그려갈 수 있도록 서울 13개 대학의 최근 3개년 공식 입결과 개편 계획을 하나하나 모아 담았어.&rdquo;
-                  </p>
-                  <p className="mt-2.5 text-right text-xs font-bold text-[#1F1B2C]">
-                    — 동탄에서, 언제나 수련이 편인 아빠 준희가
+                    <strong>2028 대입개편(내신 5등급제 · 통합형 수능)</strong>이 전면 적용되는 <strong>현 고1 학생(2029학년도 입학 예정)</strong>을 위해, 서울 주요 13개 대학의 최근 3개년(2024~2026) 공식 입결과 전형 변화 계획을 한곳에 모았습니다.
                   </p>
                 </div>
 
@@ -165,7 +161,7 @@ export const IntroOnboarding: React.FC<IntroOnboardingProps> = ({
                   </h2>
                 </div>
                 <p className="text-[13px] leading-relaxed text-[#5F5A70]">
-                  2024~2026 선배들의 입결은 <strong>9등급제</strong>지만, 수련이 학년(2029 대입)은 <strong>5등급제</strong>예요. 두 제도를 정확히 이어주는 열쇠는 <strong>상위 누적 백분위(%)</strong>입니다.
+                  2024~2026 선배들의 입결은 <strong>9등급제</strong>지만, 현 고1(2029학년도 입학 예정)은 <strong>5등급제</strong>예요. 두 제도를 정확히 이어주는 열쇠는 <strong>상위 누적 백분위(%)</strong>입니다.
                 </p>
 
                 <div className="space-y-2.5 rounded-2xl bg-[#F6F5FA] p-3.5 ring-1 ring-[#E8E6F0]">
@@ -286,7 +282,7 @@ export const IntroOnboarding: React.FC<IntroOnboardingProps> = ({
                   <li className="flex items-start gap-2">
                     <span className="mt-0.5 font-bold text-[#1F1B2C]">•</span>
                     <span>
-                      <strong className="text-[#1F1B2C]">수시·정시 DB &amp; 원본 엑셀:</strong> 대학교 드롭다운 필터로 빠르게 검색하고 6시트 원본 엑셀도 내려받을 수 있어요.
+                      <strong className="text-[#1F1B2C]">수시·정시 DB &amp; 원본 엑셀:</strong> 대학교 드롭다운 필터로 빠르게 검색하고 7시트 원본 엑셀도 내려받을 수 있어요.
                     </span>
                   </li>
                 </ul>

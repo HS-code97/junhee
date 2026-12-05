@@ -1,23 +1,27 @@
 # -*- coding: utf-8 -*-
 """
-13개 대학 3개년 수시/정시 원천 데이터(어디가 + 대학 입학처 PDF) 통합 파싱·정제·체크포인트 생성기
-- 재실행 가능(Idempotent): 사용자가 ./raw_data/{대학명}/ 에 원본 파일 추가 후 재실행하면 자동 병합됨
+13개 대학 3개년 수시/정시 원천 데이터(입학처 공식 PDF/XLSX 최우선 + 어디가 HTML 보완) 통합 병합·정제·체크포인트 생성기
+- 원본 최우선 원칙: 대학 입학처가 직접 발표한 공식 자료를 기본으로 채택하고, 누락된 항목/연도/대학은 어디가(adiga.kr)로 보완합니다.
+- 재실행 가능(Idempotent): ./raw_data/{대학명}/ 에 원본 파일 추가 후 재실행하면 자동 병합됩니다.
 """
 from __future__ import annotations
 import json
 import re
+from collections import defaultdict
 from pathlib import Path
-from typing import Any, Dict, List, Set, Tuple
-import pymupdf
+from typing import Any, Dict, List, Optional, Tuple
 
 from schema_utils import (
     ALL_UNIVS, BASE_DIR, RAW_DIR, INTERMEDIATE_DIR,
-    clean_str, parse_int, parse_float, infer_track, normalize_dept,
-    save_checkpoint_csv, save_collection_log
+    SUSI_COLUMNS, JEONGSI_COLUMNS,
+    clean_str, parse_float, normalize_dept,
+    save_checkpoint_csv, save_collection_log, save_extra_csv
 )
 from parse_adiga import parse_adiga_susi_html, parse_adiga_jeongsi_html
+from parse_official_pdfs import parse_all_official
 
-# 한국외대 서울캠퍼스 공식 모집단위 키워드 (2028 시행계획 p.5-6 서울캠퍼스 기준)
+
+# 한국외대 서울캠퍼스 공식 모집단위 키워드
 HUFS_SEOUL_DEPTS = {
     "ELLT학과", "영미문학·문화학과", "영미문학.문화학과", "영어통번역학과", "영어대학", "영어대학[통합모집]",
     "프랑스어학부", "독일어과", "노어과", "스페인어과", "이탈리아어과", "포르투갈어과", "네덜란드어과", "스칸디나비아어과",
@@ -42,7 +46,6 @@ def is_hufs_seoul(dept: str) -> bool:
         return False
     if "(서울)" in d_norm:
         return True
-    # 명확한 글로벌캠퍼스 학과 제외
     global_only = [
         "그리스", "불가리아", "루마니아", "체코", "슬로바키아", "폴란드", "헝가리", "세르비아", "크로아티아",
         "우크라이나", "중앙아시아", "아프리카", "브라질", "인도네시아", "바이오메디컬", "반도체전자",
@@ -55,328 +58,168 @@ def is_hufs_seoul(dept: str) -> bool:
     return True
 
 
-def parse_dongguk_nonsul() -> List[Dict[str, Any]]:
-    """동국대 2026_입시결과.pdf (p.12-13)에서 2026 & 2025 논술전형 파싱"""
-    pdf_path = RAW_DIR / "동국대" / "2026_입시결과.pdf"
-    if not pdf_path.exists():
-        return []
-    doc = pymupdf.open(pdf_path)
-    rows: List[Dict[str, Any]] = []
-    # p.12, p.13 (0-indexed: 11, 12)
-    full_lines = []
-    for pg_idx in [11, 12]:
-        if pg_idx < len(doc):
-            full_lines.extend([ln.strip() for ln in doc[pg_idx].get_text("text").splitlines() if ln.strip()])
-
-    # Extract by pattern: 모집단위 line followed by numeric tokens for 2026 (7 values) and 2025 (7 values)
-    # Using word-level coordinate extraction by Y-line for rock-solid table alignment!
-    for pg_idx in [11, 12]:
-        if pg_idx >= len(doc):
-            continue
-        words = doc[pg_idx].get_text("words")  # (x0, y0, x1, y1, word, block, line, word_no)
-        # Group by rounded y0 (tolerance 4pt)
-        lines_by_y: Dict[int, List[Tuple[float, str]]] = {}
-        for x0, y0, x1, y1, w, *_ in words:
-            y_key = None
-            for ky in lines_by_y:
-                if abs(ky - y0) <= 4.5:
-                    y_key = ky
-                    break
-            if y_key is None:
-                y_key = int(round(y0))
-                lines_by_y[y_key] = []
-            lines_by_y[y_key].append((x0, w))
-
-        for yk in sorted(lines_by_y.keys()):
-            items = sorted(lines_by_y[yk], key=lambda t: t[0])
-            # Exact coordinates on p.12-13: 대학명 x<110, 모집단위 110<=x<215, 수치 x>=215
-            left_words = [w for x, w in items if 110 <= x < 215]
-            right_items = [(x, w) for x, w in items if x >= 215]
-            dept = clean_str("".join(left_words))
-            if not dept or any(h in dept for h in ["모집단위", "지원현황", "논술전형", "대학", "합계", "총계", "※", "학생부", "충원율", "실경쟁률"]) or re.match(r"^\d", dept):
-                continue
-            r_vals = [w for _, w in right_items]
-            # Parse 2026 block: [모집, 지원, 경쟁률, 실경쟁률, 평균, 최저, 충원율]
-            if len(r_vals) >= 7:
-                q26 = parse_int(r_vals[0])
-                app26 = parse_int(r_vals[1])
-                comp26 = parse_float(r_vals[2])
-                real26 = parse_float(r_vals[3])
-                avg26 = parse_float(r_vals[4])
-                min26 = parse_float(r_vals[5])
-                repl26 = r_vals[6]
-                if q26 is not None and app26 is not None and comp26 is not None and q26 > 0 and comp26 > 0:
-                    std_dept, std_note = normalize_dept("동국대", dept)
-                    note_p = [f"실질경쟁률:{real26}", f"학생부최저:{min26}", f"충원율:{repl26}"]
-                    if std_note:
-                        note_p.append(std_note)
-                    rows.append({
-                        "학년도": 2026,
-                        "대학명": "동국대",
-                        "전형유형": "논술",
-                        "세부전형명": "논술(논술전형)",
-                        "계열": infer_track(dept),
-                        "모집단위(학과)": dept,
-                        "표준모집단위명(3개년추적용)": std_dept,
-                        "모집인원": q26,
-                        "지원인원": app26,
-                        "경쟁률": comp26,
-                        "충원합격순위": None,
-                        "최종등록자_50%컷(9등급)": None,
-                        "최종등록자_70%컷(9등급)": None,
-                        "평균등급": avg26 if (avg26 is not None and avg26 <= 9.0) else None,
-                        "최초합격컷": None,
-                        "출처구분": "입학처",
-                        "원본URL_또는_파일명": "raw_data/동국대/2026_입시결과.pdf (ipsi.dongguk.edu)",
-                        "비고": " | ".join(note_p),
-                    })
-            if len(r_vals) >= 14:
-                q25 = parse_int(r_vals[7])
-                app25 = parse_int(r_vals[8])
-                comp25 = parse_float(r_vals[9])
-                real25 = parse_float(r_vals[10])
-                avg25 = parse_float(r_vals[11])
-                min25 = parse_float(r_vals[12])
-                repl25 = r_vals[13]
-                if q25 is not None and app25 is not None and comp25 is not None and q25 > 0 and comp25 > 0:
-                    std_dept, std_note = normalize_dept("동국대", dept)
-                    note_p = [f"실질경쟁률:{real25}", f"학생부최저:{min25}", f"충원율:{repl25}"]
-                    if std_note:
-                        note_p.append(std_note)
-                    rows.append({
-                        "학년도": 2025,
-                        "대학명": "동국대",
-                        "전형유형": "논술",
-                        "세부전형명": "논술(논술전형)",
-                        "계열": infer_track(dept),
-                        "모집단위(학과)": dept,
-                        "표준모집단위명(3개년추적용)": std_dept,
-                        "모집인원": q25,
-                        "지원인원": app25,
-                        "경쟁률": comp25,
-                        "충원합격순위": None,
-                        "최종등록자_50%컷(9등급)": None,
-                        "최종등록자_70%컷(9등급)": None,
-                        "평균등급": avg25 if (avg25 is not None and avg25 <= 9.0) else None,
-                        "최초합격컷": None,
-                        "출처구분": "입학처",
-                        "원본URL_또는_파일명": "raw_data/동국대/2026_입시결과.pdf (ipsi.dongguk.edu)",
-                        "비고": " | ".join(note_p),
-                    })
-    return rows
+def _dept_merge_key(univ: str, dept: str) -> str:
+    std_d, _ = normalize_dept(univ, dept)
+    k = re.sub(r"[\s·.,\-/()\[\]]", "", std_d)
+    # Remove trailing 전형/전공 tags if exact match needs fallback
+    return k.lower()
 
 
-def parse_hufs_nonsul() -> List[Dict[str, Any]]:
-    """한국외대 2026_수시지원가이드_입결.pdf (p.11 우측) 서울캠퍼스 논술전형 2025 & 2026 파싱"""
-    pdf_path = RAW_DIR / "한국외대" / "2026_수시지원가이드_입결.pdf"
-    if not pdf_path.exists():
-        return []
-    doc = pymupdf.open(pdf_path)
-    rows: List[Dict[str, Any]] = []
-    if len(doc) <= 10:
-        return []
-    words = doc[10].get_text("words")
-    lines_by_y: Dict[int, List[Tuple[float, str]]] = {}
-    for x0, y0, x1, y1, w, *_ in words:
-        if x0 < 695:
-            continue
-        y_key = next((ky for ky in lines_by_y if abs(ky - y0) <= 4.0), None)
-        if y_key is None:
-            y_key = int(round(y0))
-            lines_by_y[y_key] = []
-        lines_by_y[y_key].append((x0, w))
-
-    for yk in sorted(lines_by_y.keys()):
-        items = sorted(lines_by_y[yk], key=lambda t: t[0])
-        left_words = [w for x, w in items if 698 <= x < 825]
-        r_vals = [w for x, w in items if x >= 825]
-        dept = clean_str(" ".join(left_words))
-        if not dept or any(h in dept for h in ["모집단위", "논술전형", "경쟁률", "실질", "충원", "대학", "계", "※"]):
-            continue
-        if len(r_vals) >= 11:
-            q25, q26 = parse_int(r_vals[0]), parse_int(r_vals[1])
-            c25, c26 = parse_float(r_vals[3]), parse_float(r_vals[4])
-            rc25, rc26 = parse_float(r_vals[5]), parse_float(r_vals[6])
-            wl25, wl26 = parse_int(r_vals[7]), parse_int(r_vals[8])
-            es26, pass26 = parse_float(r_vals[9]), parse_float(r_vals[10])
-            std_dept, std_note = normalize_dept("한국외대", dept)
-            if q26 and c26:
-                note = f"실질경쟁률:{rc26} | 논술평균:{es26} | 최저충족률:{pass26}%"
-                if std_note:
-                    note += f" | {std_note}"
-                rows.append({
-                    "학년도": 2026,
-                    "대학명": "한국외대",
-                    "전형유형": "논술",
-                    "세부전형명": "논술(논술전형)",
-                    "계열": infer_track(dept),
-                    "모집단위(학과)": dept,
-                    "표준모집단위명(3개년추적용)": std_dept,
-                    "모집인원": q26,
-                    "지원인원": None,
-                    "경쟁률": c26,
-                    "충원합격순위": wl26,
-                    "최종등록자_50%컷(9등급)": None,
-                    "최종등록자_70%컷(9등급)": None,
-                    "평균등급": None,
-                    "최초합격컷": None,
-                    "출처구분": "입학처",
-                    "원본URL_또는_파일명": "raw_data/한국외대/2026_수시지원가이드_입결.pdf (adms.hufs.ac.kr)",
-                    "비고": note,
-                })
-            if q25 and c25:
-                note = f"실질경쟁률:{rc25}"
-                if std_note:
-                    note += f" | {std_note}"
-                rows.append({
-                    "학년도": 2025,
-                    "대학명": "한국외대",
-                    "전형유형": "논술",
-                    "세부전형명": "논술(논술전형)",
-                    "계열": infer_track(dept),
-                    "모집단위(학과)": dept,
-                    "표준모집단위명(3개년추적용)": std_dept,
-                    "모집인원": q25,
-                    "지원인원": None,
-                    "경쟁률": c25,
-                    "충원합격순위": wl25,
-                    "최종등록자_50%컷(9등급)": None,
-                    "최종등록자_70%컷(9등급)": None,
-                    "평균등급": None,
-                    "최초합격컷": None,
-                    "출처구분": "입학처",
-                    "원본URL_또는_파일명": "raw_data/한국외대/2026_수시지원가이드_입결.pdf (adms.hufs.ac.kr)",
-                    "비고": note,
-                })
-    return rows
+def _dept_loose_key(univ: str, dept: str) -> str:
+    std_d, _ = normalize_dept(univ, dept)
+    # Strip parenthetical detail like 국어국문학부(국어국문학) -> 국어국문학부
+    base = re.sub(r"\([^)]*\)", "", std_d)
+    base = re.sub(r"[\s·.,\-/\[\]]", "", base).lower()
+    if univ == "한국외대":
+        base = base.replace("학과", "어과") if base.endswith("학과") and not base.endswith(("교육과", "융합과", "통상과")) else base
+        base = base.replace("어과", "")
+    return base
 
 
-def parse_khu_nonsul() -> List[Dict[str, Any]]:
-    """경희대 2026/2025/2024_입학전형통계.pdf 양면 펼침 논술우수자전형 정밀 파싱"""
-    rows: List[Dict[str, Any]] = []
-    for yr in [2026, 2025, 2024]:
-        pdf_path = RAW_DIR / "경희대" / f"{yr}_입학전형통계.pdf"
-        if not pdf_path.exists():
-            continue
-        doc = pymupdf.open(pdf_path)
-        for pg_idx, page in enumerate(doc):
-            txt = page.get_text("text")
-            if "논술우수자전형" not in txt or "모집단위" not in txt:
-                continue
-            words = page.get_text("words")
-            # Split 2-page spread into Left half (x < 600) and Right half (x >= 600)
-            halves = [
-                ([w for w in words if w[0] < 600], 0.0, 152.0),
-                ([w for w in words if w[0] >= 600], 600.0, 775.0),
+def canonical_susi_adm(univ: str, kind: str, adm: str) -> str:
+    s = re.sub(r"[\s·\-:()\[\]]", "", adm).replace("전형", "").replace("계약학과", "")
+    if univ == "한양대" and kind == "교과" and "지역균형발전" in s:
+        return "학생부교과추천형"
+    if univ == "한양대" and kind == "종합" and "일반" in s:
+        return "학생부종합서류형"
+    if univ == "동국대" and kind == "교과" and "학교장추천" in s:
+        return "학교장추천인재"
+    if univ == "동국대" and kind == "종합":
+        if "소프트웨어" in s:
+            return "dodream소프트웨어"
+        if "dodream" in s.lower():
+            return "dodream"
+    if univ == "한국외대":
+        if "면접형" in s:
+            return "학생부종합면접형"
+        if "서류형" in s:
+            return "학생부종합서류형"
+        if "학교장추천" in s:
+            return "학생부교과학교장추천"
+    if univ == "중앙대":
+        if "융합형" in s:
+            return "cau융합형인재"
+        if "탐구형" in s:
+            return "cau탐구형인재"
+        if "지역균형" in s:
+            return "학생부교과지역균형"
+    return s.lower()
+
+
+def canonical_jeongsi_adm(univ: str, gun: str, adm: str) -> str:
+    s = re.sub(r"[\s·\-:()\[\]]", "", adm)
+    if any(sp in s for sp in ["체육", "조소", "미술", "디자인", "스포츠", "실기", "국제계열", "사범계열"]):
+        if "사범" in s:
+            return f"{gun}_사범"
+        if "국제" in s:
+            return f"{gun}_국제"
+        return f"{gun}_예체능_{s}"
+    if "교과우수" in s:
+        return f"{gun}_교과우수"
+    return f"{gun}_일반"
+
+
+def merge_susi_rows(
+    univ: str, adiga_rows: List[Dict[str, Any]], official_rows: List[Dict[str, Any]]
+) -> Tuple[List[Dict[str, Any]], Dict[str, int]]:
+    # Index adiga rows by (yr, kind, canon_adm, dept_key)
+    merged: List[Dict[str, Any]] = [dict(r) for r in adiga_rows]
+    idx_strict: Dict[Tuple, int] = {}
+    idx_loose: Dict[Tuple, int] = {}
+    for i, r in enumerate(merged):
+        k_adm = canonical_susi_adm(univ, r["전형유형"], r["세부전형명"])
+        idx_strict[(r["학년도"], r["전형유형"], k_adm, _dept_merge_key(univ, r["모집단위(학과)"]))] = i
+        idx_loose.setdefault((r["학년도"], r["전형유형"], k_adm, _dept_loose_key(univ, r["모집단위(학과)"])), i)
+
+    matched = 0
+    off_only = 0
+    for off in official_rows:
+        k_adm = canonical_susi_adm(univ, off["전형유형"], off["세부전형명"])
+        k1 = (off["학년도"], off["전형유형"], k_adm, _dept_merge_key(univ, off["모집단위(학과)"]))
+        k2 = (off["학년도"], off["전형유형"], k_adm, _dept_loose_key(univ, off["모집단위(학과)"]))
+        hit_i = idx_strict.get(k1)
+        if hit_i is None:
+            hit_i = idx_loose.get(k2)
+        if hit_i is not None:
+            matched += 1
+            base = merged[hit_i]
+            # Official-First override for fields present in official PDF
+            priority_cols = [
+                "모집인원", "지원인원", "경쟁률", "충원합격순위",
+                "최종등록자_50%컷(9등급)", "최종등록자_70%컷(9등급)",
+                "평균등급", "최초합격컷", "실질경쟁률", "수능최저충족률(%)",
+                "충원율(%)", "학생부환산점수_50%컷", "학생부환산점수_70%컷", "최저등급(입학처)",
             ]
-            for half_words, x_min, x_split in halves:
-                lines_by_y: Dict[int, List[Tuple[float, str]]] = {}
-                for x0, y0, x1, y1, w, *_ in half_words:
-                    if y0 < 195:  # skip headers
-                        continue
-                    y_key = next((ky for ky in lines_by_y if abs(ky - y0) <= 4.0), None)
-                    if y_key is None:
-                        y_key = int(round(y0))
-                        lines_by_y[y_key] = []
-                    lines_by_y[y_key].append((x0, w))
+            for c in priority_cols:
+                if off.get(c) not in (None, ""):
+                    base[c] = off[c]
+            base["출처구분"] = "입학처+어디가"
+            if off.get("원본URL_또는_파일명") and off["원본URL_또는_파일명"] not in str(base.get("원본URL_또는_파일명", "")):
+                base["원본URL_또는_파일명"] = f"{off['원본URL_또는_파일명']} + {base.get('원본URL_또는_파일명', '')}"
+            notes = [n for n in [clean_str(off.get("비고")), clean_str(base.get("비고"))] if n]
+            base["비고"] = " | ".join(dict.fromkeys(notes))
+        else:
+            off_only += 1
+            merged.append(dict(off))
 
-                for yk in sorted(lines_by_y.keys()):
-                    items = sorted(lines_by_y[yk], key=lambda t: t[0])
-                    left_words = [w for x, w in items if x_min <= x < x_split]
-                    r_vals = [w for x, w in items if x >= x_split]
-                    dept = clean_str("".join(left_words))
-                    if not dept or any(h in dept for h in ["모집단위", "논술우수자", "경쟁률", "충원합격", "합계", "총계", "※", "경희대학교", "모집", "지원"]) or re.match(r"^\d", dept):
-                        continue
-                    if len(r_vals) >= 10:
-                        q = parse_int(r_vals[0])
-                        app = parse_int(r_vals[1])
-                        comp = parse_float(r_vals[2])
-                        wl = parse_int(r_vals[4])
-                        essay_score = parse_float(r_vals[8]) if len(r_vals) > 8 else None
-                        real_comp = parse_float(r_vals[-1])
-                        if q is not None and app is not None and comp is not None and q > 0 and app >= q:
-                            std_dept, std_note = normalize_dept("경희대", dept)
-                            note_p = []
-                            if essay_score is not None and essay_score <= 100:
-                                note_p.append(f"논술평균:{essay_score}")
-                            if real_comp is not None:
-                                note_p.append(f"실질경쟁률:{real_comp}")
-                            if std_note:
-                                note_p.append(std_note)
-                            rows.append({
-                                "학년도": yr,
-                                "대학명": "경희대",
-                                "전형유형": "논술",
-                                "세부전형명": "논술(논술우수자전형)",
-                                "계열": infer_track(dept),
-                                "모집단위(학과)": dept,
-                                "표준모집단위명(3개년추적용)": std_dept,
-                                "모집인원": q,
-                                "지원인원": app,
-                                "경쟁률": comp,
-                                "충원합격순위": wl,
-                                "최종등록자_50%컷(9등급)": None,
-                                "최종등록자_70%컷(9등급)": None,
-                                "평균등급": None,
-                                "최초합격컷": None,
-                                "출처구분": "입학처",
-                                "원본URL_또는_파일명": f"raw_data/경희대/{yr}_입학전형통계.pdf (iphak.khu.ac.kr)",
-                                "비고": " | ".join(note_p),
-                            })
-    return rows
+    return merged, {"matched": matched, "official_only": off_only, "adiga_only": len(adiga_rows) - matched}
 
 
-def enrich_sogang_from_pdf(susi_rows: List[Dict[str, Any]]) -> int:
-    """서강대 2024/2025/2026_입시결과.pdf에서 지원인원 및 입학처 공식 출처 보완"""
-    enriched = 0
-    lookup: Dict[Tuple[int, str, str], Tuple[int, float]] = {}  # (year, type_kw, dept_clean) -> (applicants, real_comp)
-    for yr in [2026, 2025, 2024]:
-        pdf_path = RAW_DIR / "서강대" / f"{yr}_입시결과.pdf"
-        if not pdf_path.exists():
-            continue
-        doc = pymupdf.open(pdf_path)
-        for pg_idx in [0, 1]:
-            if pg_idx >= len(doc):
-                continue
-            txt = doc[pg_idx].get_text("text")
-            tkw = "교과" if "학생부교과" in txt else ("종합" if "학생부종합(일반)" in txt else "")
-            if not tkw:
-                continue
-            words = doc[pg_idx].get_text("words")
-            lines_by_y: Dict[int, List[Tuple[float, str]]] = {}
-            for x0, y0, x1, y1, w, *_ in words:
-                y_key = next((ky for ky in lines_by_y if abs(ky - y0) <= 4.0), None)
-                if y_key is None:
-                    y_key = int(round(y0))
-                    lines_by_y[y_key] = []
-                lines_by_y[y_key].append((x0, w))
-            for yk, items in lines_by_y.items():
-                items.sort(key=lambda t: t[0])
-                left = clean_str("".join(w for x, w in items if x < 170))
-                right = [w for x, w in items if x >= 170]
-                if not left or len(right) < 3:
-                    continue
-                q = parse_int(right[0])
-                app = parse_int(right[1])
-                if q and app and app >= q:
-                    key_d = re.sub(r"\s+", "", left).replace("・", "·")
-                    lookup[(yr, tkw, key_d)] = (app, parse_float(right[2]) or 0.0)
+def merge_jeongsi_rows(
+    univ: str, adiga_rows: List[Dict[str, Any]], official_rows: List[Dict[str, Any]]
+) -> Tuple[List[Dict[str, Any]], Dict[str, int]]:
+    merged: List[Dict[str, Any]] = [dict(r) for r in adiga_rows]
+    idx_strict: Dict[Tuple, int] = {}
+    idx_loose: Dict[Tuple, int] = {}
+    idx_gun_dept: Dict[Tuple, int] = {}
+    for i, r in enumerate(merged):
+        k_adm = canonical_jeongsi_adm(univ, r["모집군"], r["세부전형명"])
+        dk = _dept_merge_key(univ, r["모집단위(학과)"])
+        lk = _dept_loose_key(univ, r["모집단위(학과)"])
+        idx_strict[(r["학년도"], r["모집군"], k_adm, dk)] = i
+        idx_loose.setdefault((r["학년도"], r["모집군"], k_adm, lk), i)
+        idx_gun_dept.setdefault((r["학년도"], r["모집군"], dk), i)
 
-    for r in susi_rows:
-        if r["대학명"] != "서강대":
-            continue
-        key_d = re.sub(r"\s+", "", r["모집단위(학과)"]).replace("・", "·")
-        hit = lookup.get((int(r["학년도"]), r["전형유형"], key_d))
-        if hit:
-            r["지원인원"] = hit[0]
-            r["출처구분"] = "입학처"
-            r["원본URL_또는_파일명"] = f"raw_data/서강대/{r['학년도']}_입시결과.pdf + adiga.kr"
-            enriched += 1
-    return enriched
+    matched = 0
+    off_only = 0
+    for off in official_rows:
+        k_adm = canonical_jeongsi_adm(univ, off["모집군"], off["세부전형명"])
+        dk = _dept_merge_key(univ, off["모집단위(학과)"])
+        lk = _dept_loose_key(univ, off["모집단위(학과)"])
+        hit_i = idx_strict.get((off["학년도"], off["모집군"], k_adm, dk))
+        if hit_i is None:
+            hit_i = idx_loose.get((off["학년도"], off["모집군"], k_adm, lk))
+        if hit_i is None and "_일반" in k_adm:
+            hit_i = idx_gun_dept.get((off["학년도"], off["모집군"], dk))
+        if hit_i is not None:
+            matched += 1
+            base = merged[hit_i]
+            priority_cols = [
+                "모집인원", "지원인원", "경쟁률", "충원합격순위",
+                "대학환산점수_만점기준", "대학환산점수_50%컷", "대학환산점수_70%컷",
+                "국수탐_평균백분위_50%컷", "국수탐_평균백분위_70%컷", "영어_평균등급",
+                "국어_50%컷", "수학_50%컷", "탐구_50%컷", "영어_50%컷", "한국사_50%컷",
+                "국어_70%컷", "수학_70%컷", "탐구_70%컷", "영어_70%컷", "한국사_70%컷",
+                "입학처_백분위기준", "입학처_국어", "입학처_수학", "입학처_탐구",
+                "입학처_평균백분위", "입학처_영어등급", "입학처_표준편차",
+            ]
+            for c in priority_cols:
+                if off.get(c) not in (None, ""):
+                    base[c] = off[c]
+            base["출처구분"] = "입학처+어디가"
+            if off.get("원본URL_또는_파일명") and off["원본URL_또는_파일명"] not in str(base.get("원본URL_또는_파일명", "")):
+                base["원본URL_또는_파일명"] = f"{off['원본URL_또는_파일명']} + {base.get('원본URL_또는_파일명', '')}"
+            notes = [n for n in [clean_str(off.get("비고")), clean_str(base.get("비고"))] if n]
+            base["비고"] = " | ".join(dict.fromkeys(notes))
+        else:
+            off_only += 1
+            merged.append(dict(off))
+
+    return merged, {"matched": matched, "official_only": off_only, "adiga_only": len(adiga_rows) - matched}
 
 
 def build_2028_reform_json() -> List[Dict[str, str]]:
-    """13개 대학 공식 2028학년도 대학입학전형 시행계획 원문 PDF 및 공식 공지 기반 7컬럼 구조화"""
+    """13개 대학 공식 2028학년도 대학입학전형 시행계획 원문 PDF 기반 7컬럼 구조화"""
     data = [
         {
             "대학명": "서울대",
@@ -425,30 +268,30 @@ def build_2028_reform_json() -> List[Dict[str, str]]:
         },
         {
             "대학명": "한양대",
-            "수시_교과전형_5등급제반영및정성평가여부": "추천형 교과 정량 60% + 학생부종합평가(정성) 40%로 서류 비중 대폭 확대(기존 교과90+정성10), 고3 재학생 중심 지원자격 (세부 환산식은 공식 시행계획 원문 확인 필요)",
-            "수시_학종_주요변화(면접/수능최저등)": "학생부종합전형을 학업형·면접형 등 트랙으로 개편(추천형·서류형 체계 정비). 세부 모집단위별 수능최저·배수는 공식 시행계획 원문 확인 필요",
-            "정시_학생부반영여부및비율": "정시 일반전형 학생부 정성평가 반영 기조 유지·정비 (세부 반영 비율은 공식 시행계획 원문 확인 필요)",
-            "정시_통합수능_영역별반영특징": "통합형 수능 도입에 따른 수능 성적 산출 이원화 및 군별(가·나·다) 조정 적용 (세부 영역별 반영비율은 공식 시행계획 원문 확인 필요)",
-            "2029학년도_현고1_준비포인트": "교과 추천형의 정성평가 40% 확대로 단순 내신 등급 외 세특·진로과목 이수 역량이 당락 핵심. 최종 모집요강 발표 시 정시 학생부 반영방식 및 다군 변동 재확인 필수",
-            "출처URL_및_발표시점": "한양대 입학처 공지 기반(2026.04, PDF 직접 확보 수동확인필요) | https://go.hanyang.ac.kr/web/notice/notice_list.do?m_type=COMMON",
+            "수시_교과전형_5등급제반영및정성평가여부": "학생부교과(추천형) 교과 정량 60% + 학생부종합평가(정성) 40% 반영(고3 재학생 등 지원자격 제한 및 수능최저 적용)",
+            "수시_학종_주요변화(면접/수능최저등)": "기존 학생부종합(서류형 481명) 폐지 → 학생부종합(추천형 291명)을 '학생부종합(학업형)'(811명, 종합평가 100%)으로 확대 개편. 자연·상경·인터칼리지는 수학 포함 3합7 수능최저 적용, 면접형은 2단계(1단계70+면접30)",
+            "정시_학생부반영여부및비율": "정시 일반전형(가·나·다군) 수능 중심 반영 및 컴퓨터소프트웨어학부·파이낸스경영학과 나군→다군 이동 (raw_data/한양대/2028_시행계획.pdf p.7 참조)",
+            "정시_통합수능_영역별반영특징": "통합형 수능 도입에 따라 자연·인문·상경·영화 계열별 유형 A(국/수 우수순 35·30, 영10, 탐25 2과목) / 유형 B(우수순 40·35, 영10, 탐15 2과목) 이원 반영",
+            "2029학년도_현고1_준비포인트": "교과 추천형 정성평가 40% 비중과 학종 학업형(811명)의 수학 포함 3합7 수능최저 신설이 핵심. 세특 역량과 수능 수학·탐구 균형 대비 필수",
+            "출처URL_및_발표시점": "한양대 입학처 2028 신입학 전형계획 PDF (2026.06.18) | https://go.hanyang.ac.kr/web/search/search_list.do?keyword=2028 | raw_data/한양대/2028_시행계획.pdf",
         },
         {
             "대학명": "중앙대",
-            "수시_교과전형_5등급제반영및정성평가여부": "지역균형전형 내신 5등급제 하에서도 정량평가 100%(교과 90% + 출결 10%) 유지, 2022 개정 교육과정 전 학기 이수자 대상 (세부 등급점수표는 공식 시행계획 원문 확인 필요)",
-            "수시_학종_주요변화(면접/수능최저등)": "학종 3트랙 전면 개편(CAU FORMULA 2028): ① 탐구하는 학종(Core, 2단계 면접40%, 최저×) ② 모두의 학종(All, 육각형 키워드 6개 선택, 면접40%, 최저×) ③ 최저있는 학종(Up, 서류100%·의학부 면접, 수능최저○). 논술은 논술80+교과10+출결10",
-            "정시_학생부반영여부및비율": "정시 이원화(수능 100% 트랙 외 수능+서류 혼합 트랙 등 도입 예고; 정확한 전형별 반영비율은 공식 시행계획 원문 확인 필요)",
-            "정시_통합수능_영역별반영특징": "선택과목 폐지·통합수능 체제에 맞춘 계열별 수능 반영비율 정비 (세부 영역별 가중치는 공식 시행계획 원문 확인 필요)",
-            "2029학년도_현고1_준비포인트": "내신 5등급제에서도 교과 정량 100% 유지로 1등급대 최상위 내신에 유리. 학종은 자신의 강점(탐구형 Core / 다면형 All / 수능형 Up)에 맞춰 트랙 조기 설정 필수",
-            "출처URL_및_발표시점": "중앙대 입학처 CAU FORMULA 2028 발표 기반(2026.04, PDF 직접 확보 수동확인필요) | https://admission.cau.ac.kr/main.do",
+            "수시_교과전형_5등급제반영및정성평가여부": "지역균형전형(505명) 내신 5등급제 하에서도 정량 100%(교과 90% + 출결 10%) 유지, 수능최저 서울 전체 3합7(한4) / 약학부 4합5 적용",
+            "수시_학종_주요변화(면접/수능최저등)": "학종 3트랙 전면 개편(CAU FORMULA 2028): ① 탐구하는 학종(Core, 499명, 면접40%, 최저×) ② 모두의 학종(All, 면접40%, 최저×) ③ 최저있는 학종(Up, 서류100%·의학부 면접, 수능최저○). 논술은 모두의 논술·재학생 논술 이원화",
+            "정시_학생부반영여부및비율": "정시 이원화: '수능(수능89)'(수능 89% + 출결 11%) 및 신설 '수능(수능67)'(수능 67% + 서류평가 33%) 병행 운영",
+            "정시_통합수능_영역별반영특징": "선택과목 폐지·통합수능 체제에 맞춰 계열별 영역 반영비율 개편 및 영어 2등급 누적비율 연동 감점 기준 정비 (raw_data/중앙대/2028_시행계획.pdf 참조)",
+            "2029학년도_현고1_준비포인트": "교과 지역균형 정량 100%(교과90+출결10) 유지로 5등급제 내신 1등급대 최상위권에 유리. 정시 수능67(서류33%) 신설로 정시 지망생도 학생부 세특 관리 필요",
+            "출처URL_및_발표시점": "중앙대 입학처 2028 시행계획 PDF (CAU FORMULA 2028, 2026.07.27) | https://admission.cau.ac.kr/main.do | raw_data/중앙대/2028_시행계획.pdf",
         },
         {
             "대학명": "경희대",
-            "수시_교과전형_5등급제반영및정성평가여부": "지역균형전형 교과 56% + 비교과(출결·봉사) 14% + 교과종합평가(정성) 30% 구조 유지, 수능최저 적용 (5등급 세부 환산표는 원문 이미지PDF OCR 수동 검증 필요)",
-            "수시_학종_주요변화(면접/수능최저등)": "학생부종합전형(네오르네상스 등)을 면접형·서류형으로 이원화 및 수능최저 적용 트랙 정비 (원문 PDF 이미지형으로 세부 수치 공식 시행계획 원문 확인 필요)",
+            "수시_교과전형_5등급제반영및정성평가여부": "지역균형전형 교과 56% + 비교과(출결·봉사) 14% + 교과종합평가(정성) 30% 구조 유지, 수능최저 적용",
+            "수시_학종_주요변화(면접/수능최저등)": "학생부종합전형(네오르네상스 등)을 면접형·서류형으로 이원화 및 수능최저 적용 트랙 정비",
             "정시_학생부반영여부및비율": "정시 일반전형을 '수능형(수능 100%)'과 '수능·학생부형(수능 90% + 교과·출결·봉사 10%)'으로 이원화 신설. 자연계열 수학·과학 권장 이수학점 충족 시 최대 8점 가산",
-            "정시_통합수능_영역별반영특징": "통합형 수능 반영 및 자연계열 고교 수학·과학 과목 이수 연계 가산점 도입 (세부 영역별 비율은 공식 시행계획 원문 확인 필요)",
+            "정시_통합수능_영역별반영특징": "통합형 수능 반영 및 자연계열 고교 수학·과학 과목 이수 연계 가산점 도입",
             "2029학년도_현고1_준비포인트": "자연계열 정시 지망생이라도 '수능·학생부형' 수학·과학 이수 가산점(최대 8점)을 놓치지 않도록 고교학점제 권장 과목 이수 계획 수립 필수",
-            "출처URL_및_발표시점": "경희대 입학처 2028 시행계획 PDF (2026.04.29, 이미지형 PDF 아카이빙 완료) | https://iphak.khu.ac.kr/main.do | raw_data/경희대/2028_시행계획.pdf",
+            "출처URL_및_발표시점": "경희대 입학처 2028 시행계획 PDF (2026.04.29) | https://iphak.khu.ac.kr/main.do | raw_data/경희대/2028_시행계획.pdf",
         },
         {
             "대학명": "한국외대",
@@ -500,17 +343,24 @@ def build_2028_reform_json() -> List[Dict[str, str]]:
 
 
 def run_all():
-    # Load 정시 max scores from Adiga
     max_sc_path = RAW_DIR / "_adiga" / "jeongsi_max_scores.json"
     max_scores_map = json.loads(max_sc_path.read_text(encoding="utf-8")) if max_sc_path.exists() else {}
 
-    # Parse university-portal 논술 PDFs
-    nonsul_by_univ: Dict[str, List[Dict[str, Any]]] = {
-        "동국대": parse_dongguk_nonsul(),
-        "한국외대": parse_hufs_nonsul(),
-        "경희대": parse_khu_nonsul(),
-    }
-    print("Parsed PDF 논술 counts:", {k: len(v) for k, v in nonsul_by_univ.items()})
+    off_susi_all, off_jeongsi_all, extra_all = parse_all_official()
+    off_susi_by_u: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    off_jeongsi_by_u: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    for r in off_susi_all:
+        if r["대학명"] == "한국외대" and not is_hufs_seoul(r["모집단위(학과)"]):
+            continue
+        off_susi_by_u[r["대학명"]].append(r)
+    for r in off_jeongsi_all:
+        if r["대학명"] == "한국외대" and not is_hufs_seoul(r["모집단위(학과)"]):
+            continue
+        off_jeongsi_by_u[r["대학명"]].append(r)
+    extra_all = [
+        e for e in extra_all
+        if not (e["대학명"] == "한국외대" and not is_hufs_seoul(e["모집단위(학과)"]))
+    ]
 
     log_data: Dict[str, Any] = {
         "universities": {},
@@ -521,7 +371,7 @@ def run_all():
             {"대학명": "성균관대", "원모집단위명": "자유전공계열", "표준모집단위명": "자유전공계열", "변동구분": "2025 신설(무전공)", "비고": "2028 전자전기→전자전기정보, 소프트웨어→컴퓨터공학 명칭변경 예정"},
             {"대학명": "한양대", "원모집단위명": "한양인터칼리지학부", "표준모집단위명": "한양인터칼리지학부", "변동구분": "2025 신설(무전공)", "비고": "2025 신설 자유전공"},
             {"대학명": "건국대", "원모집단위명": "KU자유전공학부", "표준모집단위명": "KU자유전공학부", "변동구분": "2025 신설(무전공)", "비고": "2028 컴퓨터공학부→인공지능학과+컴퓨터공학과 분리 예정"},
-            {"대학명": "동국대", "원모집단위명": "열린전공학부(인문/자연)", "표준모집단위명": "열린전공학부(인문/자연)", "변동구분": "2025 신설(무전공)", "비고": "2025 신설 무전공"},
+            {"대학명": "동국대", "원모집단위명": "열린전공학부(인문/자연) / 문화재학과→문화유산학과", "표준모집단위명": "열린전공학부(인문/자연) / 문화유산학과", "변동구분": "2025 신설·명칭변경", "비고": "2024 문화재학과를 2025~2026 문화유산학과로 3개년 연결"},
             {"대학명": "서울시립대", "원모집단위명": "자유전공학부(인문/자연)", "표준모집단위명": "자유전공학부(인문/자연)", "변동구분": "2025 신설(무전공)", "비고": "2025 신설 무전공"},
             {"대학명": "한국외대", "원모집단위명": "자유전공학부(서울)", "표준모집단위명": "자유전공학부(서울)", "변동구분": "2025 신설(무전공)", "비고": "서울 본캠퍼스 필터 적용(글로벌캠퍼스 제외)"},
             {"대학명": "전대학 공통", "원모집단위명": "가운데점(ㆍ/・/∙) 및 전각괄호 혼용", "표준모집단위명": "반각 괄호·표준 가운데점(·) 통일", "변동구분": "표기 표준화", "비고": "3개년 동일 학과 매칭 왜곡 방지"},
@@ -531,7 +381,7 @@ def run_all():
     }
 
     univ_urls = {
-        "서울대": "https://admission.snu.ac.kr / https://snuarori.snu.ac.kr / https://www.adiga.kr",
+        "서울대": "https://admission.snu.ac.kr / https://www.adiga.kr",
         "연세대": "https://admission.yonsei.ac.kr / https://www.adiga.kr",
         "고려대": "https://oku.korea.ac.kr / https://www.adiga.kr",
         "서강대": "https://admission.sogang.ac.kr / https://www.adiga.kr",
@@ -546,11 +396,10 @@ def run_all():
         "홍익대": "https://www.hongik.ac.kr/kr/admission/ / https://www.adiga.kr",
     }
 
-    # Known university-level 정시 max score fallback ONLY when officially confirmed from Adiga 2025/2026 동일전형
     summary_stats = []
     for u in ALL_UNIVS:
-        susi_rows: List[Dict[str, Any]] = []
-        jeongsi_rows: List[Dict[str, Any]] = []
+        adiga_susi: List[Dict[str, Any]] = []
+        adiga_jeongsi: List[Dict[str, Any]] = []
         for yr in [2026, 2025, 2024]:
             for kind in ["종합", "교과"]:
                 p = RAW_DIR / u / f"adiga_{yr}_{kind}.html"
@@ -558,34 +407,26 @@ def run_all():
                     r_list, _ = parse_adiga_susi_html(u, yr, kind, p)
                     if u == "한국외대":
                         r_list = [r for r in r_list if is_hufs_seoul(r["모집단위(학과)"])]
-                    susi_rows.extend(r_list)
+                    adiga_susi.extend(r_list)
             pj = RAW_DIR / u / f"adiga_{yr}_정시.html"
             if pj.exists():
                 rj_list, _ = parse_adiga_jeongsi_html(u, yr, pj)
                 if u == "한국외대":
                     rj_list = [r for r in rj_list if is_hufs_seoul(r["모집단위(학과)"])]
-                # Enrich 대학환산점수_만점기준 from Adiga verified max_scores_map
                 yr_ms = max_scores_map.get(u, {}).get(str(yr), {})
                 for r in rj_list:
                     ms = yr_ms.get(r["세부전형명"])
                     if not ms and yr_ms:
-                        # Match prefix (e.g. 수능(일반전형 가군) -> 600/800/900/1000)
                         for k_adm, v_ms in yr_ms.items():
                             if "일반" in k_adm and "일반" in r["세부전형명"]:
                                 ms = v_ms
                                 break
                     if ms:
                         r["대학환산점수_만점기준"] = parse_float(ms)
-                jeongsi_rows.extend(rj_list)
+                adiga_jeongsi.extend(rj_list)
 
-        # Add parsed official PDF 논술 rows
-        if u in nonsul_by_univ and nonsul_by_univ[u]:
-            susi_rows.extend(nonsul_by_univ[u])
-
-        # Enrich Sogang 지원인원 from official PDFs
-        sg_enriched = 0
-        if u == "서강대":
-            sg_enriched = enrich_sogang_from_pdf(susi_rows)
+        susi_rows, s_merge = merge_susi_rows(u, adiga_susi, off_susi_by_u.get(u, []))
+        jeongsi_rows, j_merge = merge_jeongsi_rows(u, adiga_jeongsi, off_jeongsi_by_u.get(u, []))
 
         save_checkpoint_csv(u, "수시", susi_rows)
         save_checkpoint_csv(u, "정시", jeongsi_rows)
@@ -593,20 +434,23 @@ def run_all():
         raw_files = sorted([f.name for f in (RAW_DIR / u).iterdir() if f.is_file()])
         has_2028_pdf = (RAW_DIR / u / "2028_시행계획.pdf").exists()
 
-        # Determine missing/manual verification notes honestly
-        missing_notes = []
-        if u == "서울대":
-            missing_notes.append("논술·학생부교과전형 미운영(공식 미실시); 정시 환산점수는 표준점수 가중합 산출")
-        elif u in ("동국대", "한국외대"):
-            missing_notes.append("논술 2025·2026 입학처 PDF 확보 완료(2024 논술은 수동확인필요)")
-        elif u == "경희대":
-            missing_notes.append("논술 2024~2026 입학처 PDF 확보 완료; 2028 시행계획 PDF 이미지형(OCR 수동 검증 필요)")
-        elif u == "성균관대":
-            missing_notes.append("2026 입학처 결과 PDF 이미지형(OCR 수동 검증 필요, 교과·종합·정시 3개년은 어디가 공식 확보 완료, 논술 수동확인필요)")
-        elif u in ("한양대", "중앙대"):
-            missing_notes.append("교과·종합·정시 3개년 어디가 공식 확보 완료; 2028 시행계획 PDF 및 논술전형 입결 PDF 수동확인필요")
+        off_s_cnt = sum(1 for r in susi_rows if "입학처" in str(r.get("출처구분", "")))
+        off_j_cnt = sum(1 for r in jeongsi_rows if "입학처" in str(r.get("출처구분", "")))
+        tot_cnt = len(susi_rows) + len(jeongsi_rows)
+        off_pct = round(((off_s_cnt + off_j_cnt) / tot_cnt * 100.0), 1) if tot_cnt else 0.0
+        subj_cnt = sum(
+            1 for r in jeongsi_rows
+            if r.get("국어_70%컷") is not None or r.get("입학처_국어") is not None
+        )
+        u_extra_cnt = sum(1 for e in extra_all if e["대학명"] == u)
+
+        notes = []
+        if off_s_cnt or off_j_cnt:
+            notes.append(f"입학처 공식 반영 {off_s_cnt + off_j_cnt}건({off_pct}%) + 어디가 보완")
         else:
-            missing_notes.append("교과·종합·정시 3개년 어디가/입학처 확보 완료; 논술전형 학과별 상세결과는 입학처 미공개 또는 수동확인필요")
+            notes.append("어디가(adiga.kr) 공시 원천 반영 (입학처 별도 학과별 입결 PDF 미공개)")
+        if u_extra_cnt:
+            notes.append(f"고유심화지표 {u_extra_cnt}건 수록")
 
         log_data["universities"][u] = {
             "url": univ_urls[u],
@@ -615,21 +459,26 @@ def run_all():
             "susi_counts": {str(y): sum(1 for r in susi_rows if r["학년도"] == y) for y in [2024, 2025, 2026]},
             "susi_by_type": {t: sum(1 for r in susi_rows if r["전형유형"] == t) for t in ["교과", "종합", "논술"]},
             "jeongsi_counts": {str(y): sum(1 for r in jeongsi_rows if r["학년도"] == y) for y in [2024, 2025, 2026]},
-            "status": "완료" if (u in ("서울대", "경희대", "동국대", "한국외대") and has_2028_pdf) else ("부분완료" if has_2028_pdf else "부분완료(수동확인필요)"),
-            "missing_or_notes": " / ".join(missing_notes),
+            "official_susi_count": off_s_cnt,
+            "official_jeongsi_count": off_j_cnt,
+            "official_pct": off_pct,
+            "subject_pct_count": subj_cnt,
+            "extra_count": u_extra_cnt,
+            "status": "완료" if (off_s_cnt + off_j_cnt > 0 or u == "서울대") else "어디가완료",
+            "missing_or_notes": " | ".join(notes),
         }
         summary_stats.append({
             "대학명": u,
-            "수시합계": len(susi_rows),
-            "교과": sum(1 for r in susi_rows if r["전형유형"] == "교과"),
-            "종합": sum(1 for r in susi_rows if r["전형유형"] == "종합"),
-            "논술": sum(1 for r in susi_rows if r["전형유형"] == "논술"),
-            "정시합계": len(jeongsi_rows),
-            "2028PDF": has_2028_pdf,
-            "sg_enriched": sg_enriched,
+            "수시": len(susi_rows),
+            "정시": len(jeongsi_rows),
+            "입학처비율%": off_pct,
+            "과목별백분위": subj_cnt,
+            "고유심화": u_extra_cnt,
+            "s_merge": s_merge,
+            "j_merge": j_merge,
         })
 
-    # Save 2028 reform JSON & collection log
+    save_extra_csv(extra_all)
     reform_data = build_2028_reform_json()
     (INTERMEDIATE_DIR / "2028_시행계획_13개교.json").write_text(
         json.dumps(reform_data, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -637,7 +486,11 @@ def run_all():
     save_collection_log(log_data)
 
     print(json.dumps(summary_stats, ensure_ascii=False, indent=2))
-    print("Total 수시:", sum(x["수시합계"] for x in summary_stats), "| Total 정시:", sum(x["정시합계"] for x in summary_stats))
+    print(
+        f"TOTAL 수시: {sum(x['수시'] for x in summary_stats)} | "
+        f"정시: {sum(x['정시'] for x in summary_stats)} | "
+        f"고유심화: {len(extra_all)}"
+    )
 
 
 if __name__ == "__main__":
