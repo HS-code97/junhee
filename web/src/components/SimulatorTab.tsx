@@ -65,11 +65,14 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
   onSelectDetail,
   onOpenPrinciple,
 }) => {
+  const getDefaultJudgmentFilter = (m: SimMode) =>
+    m === 'hakjong' ? '70%컷 부근(참고)' : '적정';
+
   const [mode, setMode] = useState<SimMode>('gyogwa');
   const [univFilter, setUnivFilter] = useState<string>('전체');
   const [trackFilter, setTrackFilter] = useState<string>('전체');
   const [gunFilter, setGunFilter] = useState<string>('전체'); // 가|나|다
-  const [judgmentFilter, setJudgmentFilter] = useState<string>('전체');
+  const [judgmentFilter, setJudgmentFilter] = useState<string>('적정');
   const [onlyFavs, setOnlyFavs] = useState<boolean>(false);
   const [query, setQuery] = useState<string>('');
   const [sortBy, setSortBy] = useState<'fit' | 'cutHigh' | 'cutLow' | 'univ'>('fit');
@@ -89,6 +92,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
 
   const handleApplyProfile = (next: StudentProfile) => {
     onChangeProfile(next);
+    setJudgmentFilter(getDefaultJudgmentFilter(mode));
     setPulseKey((k) => k + 1);
     resetPage();
 
@@ -160,6 +164,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
 
   const gyogwaBaseFiltered = useMemo(() => {
     return gyogwaEvaluated.filter((r) => {
+      if (r.judgment === '상향') return false;
       if (onlyFavs && !favorites.has(r.favKey)) return false;
       if (univFilter !== '전체' && r.u !== univFilter) return false;
       if (trackFilter !== '전체' && r.tr !== trackFilter) return false;
@@ -177,6 +182,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
 
   const hakjongBaseFiltered = useMemo(() => {
     return hakjongEvaluated.filter((r) => {
+      if (r.judgment === '내신 열세 구간') return false;
       if (onlyFavs && !favorites.has(r.favKey)) return false;
       if (univFilter !== '전체' && r.u !== univFilter) return false;
       if (trackFilter !== '전체' && r.tr !== trackFilter) return false;
@@ -194,6 +200,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
 
   const jeongsiBaseFiltered = useMemo(() => {
     return jeongsiEvaluated.filter((r) => {
+      if (r.judgment === '상향') return false;
       if (onlyFavs && !favorites.has(r.favKey)) return false;
       if (univFilter !== '전체' && r.u !== univFilter) return false;
       if (trackFilter !== '전체' && r.tr !== trackFilter) return false;
@@ -328,15 +335,13 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
         { key: '적정', label: '적정' },
         { key: '안정', label: '안정' },
         { key: '소신', label: '소신' },
-        { key: '상향', label: '상향' },
       ];
     }
     if (mode === 'hakjong') {
       const base = [
         { key: '전체', label: '전체' },
-        { key: '내신 여유 구간', label: '내신 여유 구간' },
         { key: '70%컷 부근(참고)', label: '70%컷 부근' },
-        { key: '내신 열세 구간', label: '내신 열세 구간' },
+        { key: '내신 여유 구간', label: '내신 여유 구간' },
       ];
       if ((judgmentCounts['참고(1등급내 경합)'] ?? 0) > 0) {
         base.push({ key: '참고(1등급내 경합)', label: '1등급내 경합' });
@@ -352,10 +357,9 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
       { key: '적정', label: '적정' },
       { key: '안정', label: '안정' },
       { key: '소신', label: '소신' },
-      { key: '상향', label: '상향' },
     ];
     if ((judgmentCounts['참고(1등급내 경합)'] ?? 0) > 0) {
-      base.splice(4, 0, { key: '참고(1등급내 경합)', label: '1등급내 경합' });
+      base.push({ key: '참고(1등급내 경합)', label: '1등급내 경합' });
     }
     if ((judgmentCounts['참고(단년도)'] ?? 0) > 0) {
       base.push({ key: '참고(단년도)', label: '단년도 참고' });
@@ -437,7 +441,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
             aria-selected={mode === 'gyogwa'}
             onClick={() => {
               setMode('gyogwa');
-              setJudgmentFilter('전체');
+              setJudgmentFilter(getDefaultJudgmentFilter('gyogwa'));
               resetPage();
             }}
             className={`cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-1 rounded-[14px] py-2 px-1.5 sm:px-2.5 text-[12px] sm:text-[13px] font-extrabold whitespace-nowrap transition-all active:translate-y-[2px] active:border-b-[2px] ${
@@ -462,7 +466,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
             aria-selected={mode === 'hakjong'}
             onClick={() => {
               setMode('hakjong');
-              setJudgmentFilter('전체');
+              setJudgmentFilter(getDefaultJudgmentFilter('hakjong'));
               resetPage();
             }}
             className={`cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-1 rounded-[14px] py-2 px-1.5 sm:px-2.5 text-[12px] sm:text-[13px] font-extrabold whitespace-nowrap transition-all active:translate-y-[2px] active:border-b-[2px] ${
@@ -487,7 +491,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
             aria-selected={mode === 'jeongsi'}
             onClick={() => {
               setMode('jeongsi');
-              setJudgmentFilter('전체');
+              setJudgmentFilter(getDefaultJudgmentFilter('jeongsi'));
               resetPage();
             }}
             className={`cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-1 rounded-[14px] py-2 px-1.5 sm:px-2.5 text-[12px] sm:text-[13px] font-extrabold whitespace-nowrap transition-all active:translate-y-[2px] active:border-b-[2px] ${

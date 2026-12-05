@@ -618,8 +618,8 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
                 <div className="rounded-2xl bg-[#F6F5FA] p-3 text-[11.5px] leading-relaxed text-[#494459] ring-1 ring-[#E6E4EE]">
                   <strong className="text-[#1F1B2C]">판정 기준 요약</strong>
                   <div className="mt-1 space-y-0.5">
-                    <div>• 수시(요구% - 내 상위%): +2.0%p↑ 안정 / -1.0~+2.0 적정 / -4.0~-1.0 소신 / -4.0↓ 상향</div>
-                    <div>• 정시(내 백분위 - 70%컷): +1.5↑ 안정 / -0.5~+1.5 적정 / -2.5~-0.5 소신 / -2.5↓ 상향</div>
+                    <div>• 수시(요구% - 내 상위%): +2.0%p↑ 안정 / -1.0~+2.0 적정 / -4.0~-1.0 소신 (-4.0↓ 상향 제외)</div>
+                    <div>• 정시(내 백분위 - 70%컷): +1.5↑ 안정 / -0.5~+1.5 적정 / -2.5~-0.5 소신 (-2.5↓ 상향 제외)</div>
                   </div>
                 </div>
               </div>

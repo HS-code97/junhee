@@ -259,9 +259,6 @@ export const IntroOnboarding: React.FC<IntroOnboardingProps> = ({
                   <span className="rounded-full bg-[#FDF5E4] px-2.5 py-1 text-xs font-bold text-[#8F5B10] ring-1 ring-[#F2D7A4]">
                     소신 (도전권)
                   </span>
-                  <span className="rounded-full bg-[#FCEEF4] px-2.5 py-1 text-xs font-bold text-[#B53F74] ring-1 ring-[#F2C3D8]">
-                    상향
-                  </span>
                 </div>
 
                 <ul className="space-y-2 text-[12.5px] text-[#5F5A70]">

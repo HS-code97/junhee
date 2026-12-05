@@ -135,14 +135,15 @@ export const JudgmentPrincipleModal: React.FC<JudgmentPrincipleModalProps> = ({
                       수시 · 교과
                     </td>
                     <td className="px-3 py-2.5 font-bold text-[#1F1B2C]">
-                      안정 · 적정 · 소신 · 상향
-                      <div className="text-[10px] font-medium text-[#7A748A]">+ 단년도 참고</div>
+                      안정 · 적정 · 소신
+                      <div className="text-[10px] font-medium text-[#7A748A]">+ 단년도 참고 (상향 제외)</div>
                     </td>
                     <td className="px-3 py-2.5 text-[#5F5A70]">
                       교내 추정 상위% 대비 70%컷 차이로 산출
                       <br />
                       • <strong>안정</strong>(+2.0%p↑) · <strong>적정</strong>(-1.0~+2.0%p) ·{' '}
-                      <strong>소신</strong>(-4.0~-1.0%p) · <strong>상향</strong>(-4.0%p↓)
+                      <strong>소신</strong>(-4.0~-1.0%p)
+                      <br />• <strong>상향(-4.0%p↓)</strong>은 과다 추천 방지를 위해 비교 목록에서 제외
                       <br />• <strong>1개년 표본</strong>은 확정 판정에서 제외(<code>단년도 참고</code>), 연도별 편차 0.5등급↑은 <code>변동성 주의</code> 표시
                     </td>
                   </tr>
@@ -152,9 +153,9 @@ export const JudgmentPrincipleModal: React.FC<JudgmentPrincipleModalProps> = ({
                       <div className="text-[10px] font-medium text-[#7A748A]">(학종)</div>
                     </td>
                     <td className="px-3 py-2.5 font-bold text-[#1F1B2C]">
-                      내신 여유 구간 · 70%컷 부근 · 내신 열세 구간
+                      내신 여유 구간 · 70%컷 부근
                       <div className="text-[10px] font-semibold text-[#A23567]">
-                        ※ 안정·적정 라벨 미사용
+                        ※ 안정·적정 라벨 미사용 (내신 열세 구간 제외)
                       </div>
                     </td>
                     <td className="px-3 py-2.5 text-[#5F5A70]">
@@ -168,12 +169,13 @@ export const JudgmentPrincipleModal: React.FC<JudgmentPrincipleModalProps> = ({
                       정시
                     </td>
                     <td className="px-3 py-2.5 font-bold text-[#1F1B2C]">
-                      안정 · 적정 · 소신 · 상향
+                      안정 · 적정 · 소신
+                      <div className="text-[10px] font-medium text-[#7A748A]">(상향 제외)</div>
                     </td>
                     <td className="px-3 py-2.5 text-[#5F5A70]">
                       전국 국수탐 평균 백분위 70%컷 대비 내 모의고사 백분위 차이
                       <br />• <strong>안정</strong>(+1.5p↑) · <strong>적정</strong>(-0.5~+1.5p) ·{' '}
-                      <strong>소신</strong>(-2.5~-0.5p) · <strong>상향</strong>(-2.5p↓)
+                      <strong>소신</strong>(-2.5~-0.5p) · <strong>상향(-2.5p↓) 제외</strong>
                     </td>
                   </tr>
                   <tr>
