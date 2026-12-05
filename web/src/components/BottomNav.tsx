@@ -21,7 +21,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     sub: string;
     icon: React.FC<{ className?: string }>;
   }> = [
-    { id: 'sim', label: '맞춤 판정', sub: '시트4 메인', icon: Sparkles },
+    { id: 'sim', label: '입결 비교', sub: '교과·학종·정시', icon: Sparkles },
     {
       id: 'susi',
       label: '수시 DB',

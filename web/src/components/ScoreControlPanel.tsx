@@ -11,10 +11,11 @@ import {
   Search,
   CornerDownRight,
 } from 'lucide-react';
-import type { StudentProfile } from '../types';
+import type { HighSchoolType, SimMode, StudentProfile } from '../types';
 import {
   G5_TABLE,
   G9_TABLE,
+  HIGH_SCHOOL_LABELS,
   cumPctToGrade5,
   estimateTopPctFromZScore,
   getEffectiveStudentCumPct,
@@ -22,7 +23,7 @@ import {
 } from '../lib/simulatorEngine';
 
 interface ScoreControlPanelProps {
-  mode: 'susi' | 'jeongsi';
+  mode: SimMode;
   profile: StudentProfile;
   onApply: (next: StudentProfile) => void;
 }
@@ -41,11 +42,12 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
   const [meanScore, setMeanScore] = useState('78');
   const [stdDev, setStdDev] = useState('10.5');
 
-  // Draft input values (applied when clicking "맞춤 판정 조회하기")
+  // Draft input values (applied when clicking lookup button)
   const appliedCum = getEffectiveStudentCumPct(profile.grade5, profile.customCumPct);
   const [g5Text, setG5Text] = useState(profile.grade5.toFixed(2));
   const [cumText, setCumText] = useState(appliedCum.toFixed(1));
   const [mockText, setMockText] = useState(profile.mockPct.toFixed(1));
+  const [hsType, setHsType] = useState<HighSchoolType>(profile.highSchoolType ?? 'general');
 
   // Sync draft when external profile changes
   useEffect(() => {
@@ -53,6 +55,7 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
     setG5Text(profile.grade5.toFixed(2));
     setCumText(nextCum.toFixed(1));
     setMockText(profile.mockPct.toFixed(1));
+    setHsType(profile.highSchoolType ?? 'general');
   }, [profile]);
 
   const parsedG5 = (() => {
@@ -73,7 +76,10 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
   const hasChanges =
     Math.abs(parsedG5 - profile.grade5) > 0.001 ||
     Math.abs(parsedCum - appliedCum) > 0.05 ||
-    Math.abs(parsedMock - profile.mockPct) > 0.05;
+    Math.abs(parsedMock - profile.mockPct) > 0.05 ||
+    hsType !== (profile.highSchoolType ?? 'general');
+
+  const isSusiMode = mode === 'gyogwa' || mode === 'hakjong';
 
   // Direction 1: 5등급제 내신 평균 변경 -> 추정 상위 누적(%) 즉시 연동
   const applyGrade5Change = (nextVal: number) => {
@@ -128,6 +134,7 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
       grade5: nextG5,
       customCumPct: nextCum,
       mockPct: nextMock,
+      highSchoolType: hsType,
     });
   };
 
@@ -135,6 +142,7 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
     setG5Text('1.15');
     setCumText('7.5');
     setMockText('94.0');
+    setHsType('general');
   };
 
   const zResult = estimateTopPctFromZScore(
@@ -198,30 +206,32 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
           onClick={() => setExpanded((v) => !v)}
           className="mt-2.5 flex w-full flex-col gap-0.5 text-left text-xs text-[#5F5A70] tabular-nums sm:mt-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2 sm:pl-[50px]"
         >
-          <span className={mode === 'susi' ? 'font-semibold text-[#1F1B2C]' : 'opacity-70'}>
-            수시 5등급 내신 <strong className="text-[#6350A8]">{profile.grade5.toFixed(2)}등급</strong>{' '}
-            <span className="whitespace-nowrap text-[11px] text-[#7A748A]">(상위 {appliedCum.toFixed(1)}%)</span>
+          <span className={isSusiMode ? 'font-semibold text-[#1F1B2C]' : 'opacity-70'}>
+            교내 5등급 내신 <strong className="text-[#6350A8]">{profile.grade5.toFixed(2)}등급</strong>{' '}
+            <span className="whitespace-nowrap text-[11px] text-[#7A748A]">
+              (교내 상위 {appliedCum.toFixed(1)}% · {HIGH_SCHOOL_LABELS[profile.highSchoolType ?? 'general'].short})
+            </span>
           </span>
           <span className="hidden text-[#D4D1DF] sm:inline">·</span>
           <span className={mode === 'jeongsi' ? 'font-semibold text-[#1F1B2C]' : 'opacity-70'}>
-            정시 모의 백분위 <strong className="text-[#22746A]">{profile.mockPct.toFixed(1)}</strong>
+            전국 모의 백분위 <strong className="text-[#22746A]">{profile.mockPct.toFixed(1)}</strong>
           </span>
         </button>
 
         {/* Expanded Input Controls — Single-mode view matching active tab */}
         {expanded && (
           <form onSubmit={handleApplySubmit} className="mt-4 space-y-3 border-t border-[#EFEFF4] pt-3.5">
-            {mode === 'susi' ? (
-              /* Card 1: 수시 — 5등급제 내신 평균 + 종속 연동된 추정 상위 누적(%) */
+            {isSusiMode ? (
+              /* Card 1: 수시 — 5등급제 내신 평균 + 교내 석차 추정 상위(%) + 출신 고교 유형 */
               <div className="rounded-2xl bg-[#F6F5FA] p-3.5 ring-1 ring-[#E8E6F0] flex flex-col justify-between gap-2.5">
                 <div>
                   <div className="flex items-center justify-between gap-1.5">
                     <div className="flex items-center gap-2">
                       <span className="rounded-lg bg-[#EAE3FA] px-2.5 py-0.5 text-xs font-extrabold text-[#59469B]">
-                        수시
+                        {mode === 'hakjong' ? '수시 · 종합' : '수시 · 교과'}
                       </span>
                       <label className="text-[13px] font-extrabold text-[#1F1B2C]">
-                        5등급제 내신 평균
+                        5등급제 교내 내신 평균
                       </label>
                     </div>
                     <span className="text-[11px] font-bold text-[#7A748A] tabular-nums">
@@ -267,8 +277,8 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-1 text-[11px] font-bold text-[#5F5A70]">
                       <CornerDownRight className="h-3.5 w-3.5 text-[#6350A8] shrink-0" />
-                      <span>추정 상위 누적(%)</span>
-                      <span className="text-[10px] font-medium text-[#938DA3]">· 양방향 연동</span>
+                      <span>교내 석차 추정 상위(%)</span>
+                      <span className="text-[10px] font-medium text-[#938DA3]">· 소속 고교 기준</span>
                     </div>
 
                     <div className="flex items-center gap-1">
@@ -316,9 +326,49 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
                   </div>
                   <div className="mt-1 text-[10px] text-[#8C879C]">
                     {parsedCum <= 5.0
-                      ? '상위 5.0% 이내는 모두 5등급제 1.00등급 구간이며, 입력한 상위%로 정밀 판정됩니다.'
-                      : '내신 평균 또는 상위 누적(%) 중 편한 쪽을 조정하면 다른 쪽이 자동 계산됩니다.'}
+                      ? '교내 상위 5.0% 이내는 모두 5등급제 1.00등급 구간이며, 입력한 교내 상위%로 비교됩니다.'
+                      : '내신 평균 또는 교내 석차 상위(%) 중 편한 쪽을 조정하면 다른 쪽이 자동 연동됩니다. (전국 수능 백분위와 다른 교내 기준입니다)'}
                   </div>
+                </div>
+
+                {/* High School Type Selector (critical for Hakjong interpretation) */}
+                <div
+                  className={`rounded-xl px-2.5 py-2 ring-1 ${
+                    mode === 'hakjong'
+                      ? 'bg-[#FDF8EE] ring-[#EFE0BE]'
+                      : 'bg-white/90 ring-[#E8E6F0]'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-extrabold text-[#1F1B2C]">
+                      출신 고교 유형{' '}
+                      <span className="font-medium text-[#7A748A]">
+                        ({mode === 'hakjong' ? '학종 보정 안내 적용' : '학종 참고용'})
+                      </span>
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {(['general', 'special', 'science'] as HighSchoolType[]).map((t) => {
+                        const active = hsType === t;
+                        return (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={() => setHsType(t)}
+                            className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                              active
+                                ? 'bg-[#1F1B2C] text-white'
+                                : 'bg-white text-[#5F5A70] ring-1 ring-[#DFDDE8] hover:bg-[#F3F2F7]'
+                            }`}
+                          >
+                            {HIGH_SCHOOL_LABELS[t].short}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <p className="mt-1 text-[10px] text-[#6E6880]">
+                    {HIGH_SCHOOL_LABELS[hsType].desc}
+                  </p>
                 </div>
               </div>
             ) : (
@@ -379,7 +429,7 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
             )}
 
             {/* Optional Z-Score Top % Helper */}
-            {showCalc && mode === 'susi' && (
+            {showCalc && isSusiMode && (
               <div className="rounded-2xl bg-[#F6F5FA] p-3.5 ring-1 ring-[#DFDDE8] animate-pop-in">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-extrabold text-[#1F1B2C] flex items-center gap-1.5">
@@ -478,7 +528,7 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
                   }`}
                 >
                   <Search className="h-3.5 w-3.5" />
-                  {hasChanges ? '변경 성적으로 맞춤 판정 조회하기' : '맞춤 판정 조회하기'}
+                  {hasChanges ? '변경 성적으로 다시 비교하기' : '내 성적 기준으로 비교하기'}
                 </button>
               </div>
             </div>

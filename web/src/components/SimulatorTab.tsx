@@ -10,18 +10,24 @@ import {
   Sparkles,
   Info,
   ArrowLeftRight,
+  BookOpenCheck,
 } from 'lucide-react';
 import type {
+  HakjongPosition,
   JeongsiJudgment,
   JeongsiSimRow,
+  SimMode,
   StudentProfile,
   SusiJudgment,
   SusiSimRow,
 } from '../types';
 import {
+  HIGH_SCHOOL_LABELS,
   JUDGMENT_STYLES,
+  evaluateHakjongPosition,
   evaluateJeongsiJudgment,
   evaluateSusiJudgment,
+  formatSusiRangeLabel,
   getEffectiveStudentCumPct,
 } from '../lib/simulatorEngine';
 import { ScoreControlPanel } from './ScoreControlPanel';
@@ -37,6 +43,7 @@ interface SimulatorTabProps {
   favorites: Set<string>;
   onToggleFavorite: (favKey: string) => void;
   onSelectDetail: (target: SelectedDetailTarget) => void;
+  onOpenPrinciple: () => void;
 }
 
 export function makeSusiFavKey(r: { u: string; adm: string; d: string }) {
@@ -56,11 +63,11 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
   favorites,
   onToggleFavorite,
   onSelectDetail,
+  onOpenPrinciple,
 }) => {
-  const [mode, setMode] = useState<'susi' | 'jeongsi'>('susi');
+  const [mode, setMode] = useState<SimMode>('gyogwa');
   const [univFilter, setUnivFilter] = useState<string>('전체');
   const [trackFilter, setTrackFilter] = useState<string>('전체');
-  const [typeFilter, setTypeFilter] = useState<string>('전체'); // 교과|종합|논술
   const [gunFilter, setGunFilter] = useState<string>('전체'); // 가|나|다
   const [judgmentFilter, setJudgmentFilter] = useState<string>('전체');
   const [onlyFavs, setOnlyFavs] = useState<boolean>(false);
@@ -75,6 +82,8 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
   const bannerTimerRef = useRef<number | null>(null);
 
   const effectivePct = getEffectiveStudentCumPct(profile.grade5, profile.customCumPct);
+  const hsType = profile.highSchoolType ?? 'general';
+  const hsLabel = HIGH_SCHOOL_LABELS[hsType];
 
   const resetPage = () => setVisibleCount(36);
 
@@ -84,8 +93,9 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
     resetPage();
 
     const nextEff = getEffectiveStudentCumPct(next.grade5, next.customCumPct);
+    const nextHs = HIGH_SCHOOL_LABELS[next.highSchoolType ?? 'general'].short;
     setAppliedBanner(
-      `5등급 내신 ${next.grade5.toFixed(2)}등급 · 상위 ${nextEff.toFixed(1)}% · 모의 백분위 ${next.mockPct.toFixed(1)} 기준으로 판정을 새로 조회했어요!`
+      `교내 5등급 ${next.grade5.toFixed(2)}등급(교내 상위 ${nextEff.toFixed(1)}% · ${nextHs}) · 전국 모의 백분위 ${next.mockPct.toFixed(1)} 기준으로 다시 비교했어요!`
     );
 
     if (bannerTimerRef.current) {
@@ -103,18 +113,40 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
     }
   };
 
-  const susiEvaluated = useMemo(() => {
-    return susiSim.map((r) => {
-      const judgment = evaluateSusiJudgment(
-        r.reqPct,
-        profile.grade5,
-        profile.customCumPct,
-        effectivePct
-      );
-      const diffPct = r.reqPct !== null ? r.reqPct - effectivePct : null;
-      return { ...r, judgment, diffPct, favKey: makeSusiFavKey(r) };
-    });
+  // 논술(40건)은 내신 비교 대상에서 제외하고 교과/종합을 엄격히 분리
+  const gyogwaEvaluated = useMemo(() => {
+    return susiSim
+      .filter((r) => r.t === '교과')
+      .map((r) => {
+        const judgment = evaluateSusiJudgment(
+          r.reqPct,
+          profile.grade5,
+          profile.customCumPct,
+          effectivePct,
+          r.yrCnt
+        );
+        const diffPct = r.reqPct !== null ? r.reqPct - effectivePct : null;
+        return { ...r, judgment, diffPct, favKey: makeSusiFavKey(r) };
+      });
   }, [susiSim, profile.grade5, profile.customCumPct, effectivePct]);
+
+  const hakjongEvaluated = useMemo(() => {
+    return susiSim
+      .filter((r) => r.t === '종합')
+      .map((r) => {
+        const judgment = evaluateHakjongPosition(
+          r.reqPct,
+          profile.grade5,
+          profile.customCumPct,
+          effectivePct,
+          r.yrCnt,
+          r.hsBias,
+          hsType
+        );
+        const diffPct = r.reqPct !== null ? r.reqPct - effectivePct : null;
+        return { ...r, judgment, diffPct, favKey: makeSusiFavKey(r) };
+      });
+  }, [susiSim, profile.grade5, profile.customCumPct, effectivePct, hsType]);
 
   const jeongsiEvaluated = useMemo(() => {
     return jeongsiSim.map((r) => {
@@ -126,12 +158,11 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
 
   const qNorm = query.trim().toLowerCase();
 
-  const susiBaseFiltered = useMemo(() => {
-    return susiEvaluated.filter((r) => {
+  const gyogwaBaseFiltered = useMemo(() => {
+    return gyogwaEvaluated.filter((r) => {
       if (onlyFavs && !favorites.has(r.favKey)) return false;
       if (univFilter !== '전체' && r.u !== univFilter) return false;
       if (trackFilter !== '전체' && r.tr !== trackFilter) return false;
-      if (typeFilter !== '전체' && r.t !== typeFilter) return false;
       if (
         qNorm &&
         !r.d.toLowerCase().includes(qNorm) &&
@@ -142,7 +173,24 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
       }
       return true;
     });
-  }, [susiEvaluated, onlyFavs, favorites, univFilter, trackFilter, typeFilter, qNorm]);
+  }, [gyogwaEvaluated, onlyFavs, favorites, univFilter, trackFilter, qNorm]);
+
+  const hakjongBaseFiltered = useMemo(() => {
+    return hakjongEvaluated.filter((r) => {
+      if (onlyFavs && !favorites.has(r.favKey)) return false;
+      if (univFilter !== '전체' && r.u !== univFilter) return false;
+      if (trackFilter !== '전체' && r.tr !== trackFilter) return false;
+      if (
+        qNorm &&
+        !r.d.toLowerCase().includes(qNorm) &&
+        !r.u.toLowerCase().includes(qNorm) &&
+        !r.adm.toLowerCase().includes(qNorm)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [hakjongEvaluated, onlyFavs, favorites, univFilter, trackFilter, qNorm]);
 
   const jeongsiBaseFiltered = useMemo(() => {
     return jeongsiEvaluated.filter((r) => {
@@ -163,26 +211,24 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
   }, [jeongsiEvaluated, onlyFavs, favorites, univFilter, trackFilter, gunFilter, qNorm]);
 
   const judgmentCounts = useMemo(() => {
-    const counts: Record<string, number> = {
-      전체: mode === 'susi' ? susiBaseFiltered.length : jeongsiBaseFiltered.length,
-      안정: 0,
-      적정: 0,
-      소신: 0,
-      상향: 0,
-      '참고(1등급내 경합)': 0,
-    };
-    const list = mode === 'susi' ? susiBaseFiltered : jeongsiBaseFiltered;
+    const list =
+      mode === 'gyogwa'
+        ? gyogwaBaseFiltered
+        : mode === 'hakjong'
+          ? hakjongBaseFiltered
+          : jeongsiBaseFiltered;
+    const counts: Record<string, number> = { 전체: list.length };
     for (const item of list) {
       counts[item.judgment] = (counts[item.judgment] || 0) + 1;
     }
     return counts;
-  }, [mode, susiBaseFiltered, jeongsiBaseFiltered]);
+  }, [mode, gyogwaBaseFiltered, hakjongBaseFiltered, jeongsiBaseFiltered]);
 
-  const finalSusiList = useMemo(() => {
+  const finalGyogwaList = useMemo(() => {
     const arr =
       judgmentFilter === '전체'
-        ? [...susiBaseFiltered]
-        : susiBaseFiltered.filter((r) => r.judgment === judgmentFilter);
+        ? [...gyogwaBaseFiltered]
+        : gyogwaBaseFiltered.filter((r) => r.judgment === judgmentFilter);
 
     const rankOrder: Record<SusiJudgment, number> = {
       적정: 0,
@@ -190,6 +236,36 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
       소신: 2,
       '참고(1등급내 경합)': 3,
       상향: 4,
+      '참고(단년도)': 5,
+      '참고(컷미공개)': 6,
+    };
+
+    arr.sort((a, b) => {
+      if (sortBy === 'fit') {
+        const ra = rankOrder[a.judgment] ?? 9;
+        const rb = rankOrder[b.judgment] ?? 9;
+        if (ra !== rb) return ra - rb;
+        return Math.abs(a.diffPct ?? 99) - Math.abs(b.diffPct ?? 99);
+      }
+      if (sortBy === 'cutHigh') return (a.avg ?? 99) - (b.avg ?? 99);
+      if (sortBy === 'cutLow') return (b.avg ?? -1) - (a.avg ?? -1);
+      return a.id - b.id;
+    });
+    return arr;
+  }, [gyogwaBaseFiltered, judgmentFilter, sortBy]);
+
+  const finalHakjongList = useMemo(() => {
+    const arr =
+      judgmentFilter === '전체'
+        ? [...hakjongBaseFiltered]
+        : hakjongBaseFiltered.filter((r) => r.judgment === judgmentFilter);
+
+    const rankOrder: Record<HakjongPosition, number> = {
+      '70%컷 부근(참고)': 0,
+      '내신 여유 구간': 1,
+      '참고(1등급내 경합)': 2,
+      '내신 열세 구간': 3,
+      '참고(단년도)': 4,
       '참고(컷미공개)': 5,
     };
 
@@ -205,7 +281,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
       return a.id - b.id;
     });
     return arr;
-  }, [susiBaseFiltered, judgmentFilter, sortBy]);
+  }, [hakjongBaseFiltered, judgmentFilter, sortBy]);
 
   const finalJeongsiList = useMemo(() => {
     const arr =
@@ -236,13 +312,14 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
   }, [jeongsiBaseFiltered, judgmentFilter, sortBy]);
 
   const favCountInMode = useMemo(() => {
-    const prefix = mode === 'susi' ? 'susi|' : 'jeongsi|';
-    let c = 0;
-    favorites.forEach((k) => {
-      if (k.startsWith(prefix)) c += 1;
-    });
-    return c;
-  }, [favorites, mode]);
+    const list =
+      mode === 'gyogwa'
+        ? gyogwaEvaluated
+        : mode === 'hakjong'
+          ? hakjongEvaluated
+          : jeongsiEvaluated;
+    return list.filter((r) => favorites.has(r.favKey)).length;
+  }, [favorites, mode, gyogwaEvaluated, hakjongEvaluated, jeongsiEvaluated]);
 
   const judgmentChips = useMemo(() => {
     if (mode === 'jeongsi') {
@@ -254,6 +331,22 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
         { key: '상향', label: '상향' },
       ];
     }
+    if (mode === 'hakjong') {
+      const base = [
+        { key: '전체', label: '전체' },
+        { key: '내신 여유 구간', label: '내신 여유 구간' },
+        { key: '70%컷 부근(참고)', label: '70%컷 부근' },
+        { key: '내신 열세 구간', label: '내신 열세 구간' },
+      ];
+      if ((judgmentCounts['참고(1등급내 경합)'] ?? 0) > 0) {
+        base.push({ key: '참고(1등급내 경합)', label: '1등급내 경합' });
+      }
+      if ((judgmentCounts['참고(단년도)'] ?? 0) > 0) {
+        base.push({ key: '참고(단년도)', label: '단년도 참고' });
+      }
+      return base;
+    }
+    // gyogwa
     const base = [
       { key: '전체', label: '전체' },
       { key: '적정', label: '적정' },
@@ -264,75 +357,127 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
     if ((judgmentCounts['참고(1등급내 경합)'] ?? 0) > 0) {
       base.splice(4, 0, { key: '참고(1등급내 경합)', label: '1등급내 경합' });
     }
+    if ((judgmentCounts['참고(단년도)'] ?? 0) > 0) {
+      base.push({ key: '참고(단년도)', label: '단년도 참고' });
+    }
     return base;
   }, [mode, judgmentCounts]);
 
-  const activeTotal = mode === 'susi' ? finalSusiList.length : finalJeongsiList.length;
+  const activeTotal =
+    mode === 'gyogwa'
+      ? finalGyogwaList.length
+      : mode === 'hakjong'
+        ? finalHakjongList.length
+        : finalJeongsiList.length;
+
+  const activeSusiList = mode === 'gyogwa' ? finalGyogwaList : finalHakjongList;
+
+  const getYrLabel = (yrCnt?: number) => {
+    if (yrCnt === 3) return '3개년 70%컷 평균';
+    if (yrCnt === 2) return '2개년 70%컷 평균';
+    return '단년도 70%컷';
+  };
 
   return (
     <div className="space-y-4">
-      {/* 0. Flat Pastel Lavender Hero Banner (no gradient) */}
+      {/* 0. Flat Pastel Lavender Hero Banner */}
       <div className="rounded-[24px] bg-[#E4DBFA] px-5 py-4 text-[#1F1B2C]">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <span className="inline-flex items-center gap-1 rounded-full bg-white/80 px-2.5 py-0.5 text-[10.5px] font-bold text-[#494459]">
               <Sparkles className="h-3 w-3 text-[#D45D92]" />
-              2029학년도 현 고1 맞춤 시뮬레이터
+              2029학년도 현 고1 입결 비교 시뮬레이터
             </span>
             <h2 className="mt-1.5 text-[17px] sm:text-lg font-extrabold tracking-tight text-[#1F1B2C]">
-              내 성적으로 수도권 22개교 한눈에 판정하기
+              전형 특성에 맞게 수도권 22개교 입결 비교하기
             </h2>
           </div>
-          <div className="hidden sm:flex flex-col items-end text-right text-[11px] font-bold text-[#494459] tabular-nums">
-            <span className="rounded-xl bg-white/80 px-2.5 py-1">
-              수시 {susiSim.length.toLocaleString()} · 정시 {jeongsiSim.length.toLocaleString()}
-            </span>
-          </div>
+          <button
+            type="button"
+            onClick={onOpenPrinciple}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-white/90 px-3 py-1.5 text-[11.5px] font-extrabold text-[#4A3B82] ring-1 ring-[#D4C8F2] shadow-2xs transition hover:bg-white active:scale-95"
+          >
+            <BookOpenCheck className="h-3.5 w-3.5 text-[#6350A8]" />
+            판정 원칙 · 설계 배경
+          </button>
         </div>
-        <p className="mt-1 text-xs font-medium text-[#4E4766]">
-          원하는 전형(수시 · 정시)을 선택한 뒤 성적을 입력하고 <strong>[맞춤 판정 조회하기]</strong>를 누르면 안정·적정·소신·상향 결과를 바로 확인할 수 있어요.
+        <p className="mt-1.5 text-xs font-medium text-[#4E4766] leading-relaxed">
+          정량평가인 <strong>수시·교과 / 정시</strong>와 정성평가인 <strong>수시·종합(학종)</strong>을 분리해 오해 없는 기준을 제공합니다.
+          <span className="hidden sm:inline"> (논술 40건은 내신 비교 대상에서 제외되어 수시 DB에서 별도 조회합니다.)</span>
         </p>
       </div>
 
-      {/* 1. Mode Switcher — High-contrast 3D tactile segmented control */}
+      {/* 1. 3-Way Mode Switcher — 교과 / 종합 / 정시 */}
       <div className="rounded-[22px] bg-[#EAE8F2] p-2 ring-1 ring-[#DCD8EA]">
         <div className="mb-1.5 flex items-center justify-between px-1.5 text-[11px] font-bold text-[#5F5A70]">
           <span className="inline-flex items-center gap-1">
             <ArrowLeftRight className="h-3 w-3 text-[#6350A8]" />
-            전형 선택 (눌러서 전환)
+            전형 구분 선택 (정량 · 정성 분리)
           </span>
-          <span className={mode === 'susi' ? 'text-[#C23B76]' : 'text-[#0E7D70]'}>
-            {mode === 'susi' ? '수시 선택됨' : '정시 선택됨'}
+          <span
+            className={
+              mode === 'gyogwa'
+                ? 'text-[#C23B76]'
+                : mode === 'hakjong'
+                  ? 'text-[#5A4896]'
+                  : 'text-[#0E7D70]'
+            }
+          >
+            {mode === 'gyogwa'
+              ? '수시·교과 (내신 정량)'
+              : mode === 'hakjong'
+                ? '수시·종합 (분포 참고)'
+                : '정시 (전국 수능 백분위)'}
           </span>
         </div>
-        <div className="grid grid-cols-2 gap-2.5" role="tablist" aria-label="전형 선택">
+        <div className="grid grid-cols-3 gap-2" role="tablist" aria-label="전형 선택">
           <button
             type="button"
             role="tab"
-            aria-selected={mode === 'susi'}
+            aria-selected={mode === 'gyogwa'}
             onClick={() => {
-              setMode('susi');
+              setMode('gyogwa');
               setJudgmentFilter('전체');
               resetPage();
             }}
-            className={`cursor-pointer flex items-center justify-center gap-1.5 rounded-[14px] py-2.5 px-2 sm:px-3 text-[13px] sm:text-sm font-extrabold whitespace-nowrap transition-all active:translate-y-[2px] active:border-b-[2px] ${
-              mode === 'susi'
-                ? '-translate-y-[1px] bg-gradient-to-b from-[#EB67A1] to-[#D44685] text-white border border-[#C93B7A] border-b-[4px] border-b-[#9B265A] shadow-[0_6px_14px_-3px_rgba(212,70,133,0.48),inset_0_1.5px_0_rgba(255,255,255,0.45)]'
-                : 'bg-gradient-to-b from-white to-[#F7F6FA] text-[#494459] border border-[#D6D2E4] border-b-[4px] border-b-[#C2BDD4] shadow-[0_2px_6px_-2px_rgba(31,27,44,0.12),inset_0_1px_0_rgba(255,255,255,0.9)] hover:to-white hover:text-[#1F1B2C]'
+            className={`cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-1 rounded-[14px] py-2 px-1.5 sm:px-2.5 text-[12px] sm:text-[13px] font-extrabold whitespace-nowrap transition-all active:translate-y-[2px] active:border-b-[2px] ${
+              mode === 'gyogwa'
+                ? '-translate-y-[1px] bg-gradient-to-b from-[#EB67A1] to-[#D44685] text-white border border-[#C93B7A] border-b-[4px] border-b-[#9B265A] shadow-[0_6px_14px_-3px_rgba(212,70,133,0.42)]'
+                : 'bg-gradient-to-b from-white to-[#F7F6FA] text-[#494459] border border-[#D6D2E4] border-b-[4px] border-b-[#C2BDD4] hover:to-white hover:text-[#1F1B2C]'
             }`}
           >
-            {mode === 'susi' ? (
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-white drop-shadow-xs" />
-            ) : (
-              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#D45D92]" />
-            )}
-            <span>수시 맞춤 판정</span>
+            <span>수시·교과</span>
             <span
-              className={`rounded-full px-1.5 sm:px-2 py-0.5 text-[10.5px] sm:text-[11px] font-bold tabular-nums ${
-                mode === 'susi' ? 'bg-white/25 text-white' : 'bg-[#EFEFF5] text-[#5F5A70]'
+              className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                mode === 'gyogwa' ? 'bg-white/25 text-white' : 'bg-[#EFEFF5] text-[#5F5A70]'
               }`}
             >
-              {susiSim.length.toLocaleString()}
+              {gyogwaEvaluated.length.toLocaleString()}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'hakjong'}
+            onClick={() => {
+              setMode('hakjong');
+              setJudgmentFilter('전체');
+              resetPage();
+            }}
+            className={`cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-1 rounded-[14px] py-2 px-1.5 sm:px-2.5 text-[12px] sm:text-[13px] font-extrabold whitespace-nowrap transition-all active:translate-y-[2px] active:border-b-[2px] ${
+              mode === 'hakjong'
+                ? '-translate-y-[1px] bg-gradient-to-b from-[#7B66C9] to-[#5D49A6] text-white border border-[#523F96] border-b-[4px] border-b-[#3C2C75] shadow-[0_6px_14px_-3px_rgba(93,73,166,0.42)]'
+                : 'bg-gradient-to-b from-white to-[#F7F6FA] text-[#494459] border border-[#D6D2E4] border-b-[4px] border-b-[#C2BDD4] hover:to-white hover:text-[#1F1B2C]'
+            }`}
+          >
+            <span>수시·종합</span>
+            <span
+              className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                mode === 'hakjong' ? 'bg-white/25 text-white' : 'bg-[#EFEFF5] text-[#5F5A70]'
+              }`}
+            >
+              {hakjongEvaluated.length.toLocaleString()}
             </span>
           </button>
 
@@ -342,27 +487,22 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
             aria-selected={mode === 'jeongsi'}
             onClick={() => {
               setMode('jeongsi');
-              if (judgmentFilter === '참고(1등급내 경합)') setJudgmentFilter('전체');
+              setJudgmentFilter('전체');
               resetPage();
             }}
-            className={`cursor-pointer flex items-center justify-center gap-1.5 rounded-[14px] py-2.5 px-2 sm:px-3 text-[13px] sm:text-sm font-extrabold whitespace-nowrap transition-all active:translate-y-[2px] active:border-b-[2px] ${
+            className={`cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-1 rounded-[14px] py-2 px-1.5 sm:px-2.5 text-[12px] sm:text-[13px] font-extrabold whitespace-nowrap transition-all active:translate-y-[2px] active:border-b-[2px] ${
               mode === 'jeongsi'
-                ? '-translate-y-[1px] bg-gradient-to-b from-[#20B2A0] to-[#148C7E] text-white border border-[#127D70] border-b-[4px] border-b-[#0B5C52] shadow-[0_6px_14px_-3px_rgba(20,140,126,0.48),inset_0_1.5px_0_rgba(255,255,255,0.45)]'
-                : 'bg-gradient-to-b from-white to-[#F7F6FA] text-[#494459] border border-[#D6D2E4] border-b-[4px] border-b-[#C2BDD4] shadow-[0_2px_6px_-2px_rgba(31,27,44,0.12),inset_0_1px_0_rgba(255,255,255,0.9)] hover:to-white hover:text-[#1F1B2C]'
+                ? '-translate-y-[1px] bg-gradient-to-b from-[#20B2A0] to-[#148C7E] text-white border border-[#127D70] border-b-[4px] border-b-[#0B5C52] shadow-[0_6px_14px_-3px_rgba(20,140,126,0.42)]'
+                : 'bg-gradient-to-b from-white to-[#F7F6FA] text-[#494459] border border-[#D6D2E4] border-b-[4px] border-b-[#C2BDD4] hover:to-white hover:text-[#1F1B2C]'
             }`}
           >
-            {mode === 'jeongsi' ? (
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-white drop-shadow-xs" />
-            ) : (
-              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#17998A]" />
-            )}
-            <span>정시 맞춤 판정</span>
+            <span>정시</span>
             <span
-              className={`rounded-full px-1.5 sm:px-2 py-0.5 text-[10.5px] sm:text-[11px] font-bold tabular-nums ${
+              className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
                 mode === 'jeongsi' ? 'bg-white/25 text-white' : 'bg-[#EFEFF5] text-[#5F5A70]'
               }`}
             >
-              {jeongsiSim.length.toLocaleString()}
+              {jeongsiEvaluated.length.toLocaleString()}
             </span>
           </button>
         </div>
@@ -371,7 +511,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
       {/* 2. Student Score Input Card */}
       <ScoreControlPanel mode={mode} profile={profile} onApply={handleApplyProfile} />
 
-      {/* Lookup Confirmation Banner — Flat solid rose tint */}
+      {/* Lookup Confirmation Banner */}
       {appliedBanner && (
         <div
           key={`banner-${pulseKey}`}
@@ -392,26 +532,43 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
         </div>
       )}
 
-      {/* Susi / Jeongsi Guide Strip — Calm flat neutral */}
+      {/* Mode-specific Guide Strip */}
       <div ref={resultAnchorRef}>
-        {mode === 'susi' ? (
-        <div className="flex items-start gap-2.5 rounded-2xl bg-white px-4 py-2.5 text-xs leading-relaxed text-[#494459] ring-1 ring-[#E6E4EE]">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#6350A8]" />
-          <div>
-            <strong className="text-[#1F1B2C]">등급 표기 안내:</strong> 학과 카드의 등급은{' '}
-            <strong className="text-[#1F1B2C]">과거 선배들의 9등급제</strong> 입결이며, 이를{' '}
-            <strong className="text-[#1F1B2C]">전교 상위 누적(% · 낮을수록 상위)</strong>으로 환산해 현 고1(5등급제) 성적과 비교합니다.
+        {mode === 'gyogwa' ? (
+          <div className="flex items-start gap-2.5 rounded-2xl bg-white px-4 py-2.5 text-xs leading-relaxed text-[#494459] ring-1 ring-[#E6E4EE]">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#D45D92]" />
+            <div>
+              <strong className="text-[#1F1B2C]">수시·교과 정량 비교 안내:</strong> 소속 고교 내 추정 석차(%)를 과거 9등급제 70%컷과 비교합니다.{' '}
+              <strong className="text-[#1F1B2C]">수능 최저학력기준 충족 여부·대학별 반영 교과 환산식</strong>에 따라 실제 결과가 달라지며, 1개년 단년도 데이터는 오해 방지를 위해 <strong className="text-[#1F1B2C]">단년도 참고</strong>로 분리했습니다.
+            </div>
           </div>
-        </div>
-      ) : (
-        <div className="flex items-start gap-2.5 rounded-2xl bg-white px-4 py-3 text-xs leading-relaxed text-[#494459] ring-1 ring-[#E6E4EE]">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#D9962B]" />
-          <div>
-            <strong className="text-[#1F1B2C]">2028 통합수능 개편 안내:</strong> 선택과목 폐지·통합수능 도입으로 과거 대학별 환산점수는 직접 비교할 수 없어요.{' '}
-            <strong className="text-[#1F1B2C]">3개년 국수탐 평균 백분위(70%컷 · 100에 가까울수록 상위)</strong> 기준 상대 위치 참고용으로 활용해 주세요.
+        ) : mode === 'hakjong' ? (
+          <div className="flex items-start justify-between gap-2.5 rounded-2xl bg-[#F6F2FF] px-4 py-3 text-xs leading-relaxed text-[#3F3563] ring-1 ring-[#DFD6F7]">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#6350A8]" />
+              <div>
+                <strong className="text-[#1F1B2C]">학종(학생부종합)은 ‘안정·적정’을 단정하지 않습니다:</strong>{' '}
+                대학 발표 70%컷에는 <strong className="text-[#1F1B2C]">일반고와 특목·자사고 합격자가 뒤섞여</strong> 있으며, 세특·과목선택·면접·수능최저가 합불을 좌우합니다.{' '}
+                현재 <strong>{hsLabel.label}</strong> 기준으로 내신 분포 위치만 참고하고, 카드를 눌러 <strong className="text-[#1F1B2C]">학종 자가진단 체크리스트</strong>를 함께 확인해 주세요.
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenPrinciple}
+              className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-extrabold text-[#5A4896] ring-1 ring-[#D8CEEF] hover:bg-[#EFEBFB]"
+            >
+              왜 그런가요?
+            </button>
           </div>
-        </div>
-      )}
+        ) : (
+          <div className="flex items-start gap-2.5 rounded-2xl bg-white px-4 py-3 text-xs leading-relaxed text-[#494459] ring-1 ring-[#E6E4EE]">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#D9962B]" />
+            <div>
+              <strong className="text-[#1F1B2C]">정시(전국 수능 백분위) 비교 안내:</strong> 2028 통합수능 개편에 맞춰 과거 3개년{' '}
+              <strong className="text-[#1F1B2C]">국수탐 평균 백분위(70%컷 · 100에 가까울수록 상위)</strong> 기준으로 전국 상대 위치를 비교합니다.
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 3. Filter & Search Box */}
@@ -432,7 +589,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
                 setQuery(e.target.value);
                 resetPage();
               }}
-              placeholder="학과명, 대학명, 전형명 검색 (예: 컴퓨터, 의예, 자유전공)"
+              placeholder="학과명, 대학명, 전형명 검색 (예: 컴퓨터, 중어중문, 자유전공)"
               className="h-10 w-full rounded-xl bg-[#F6F5FA] pr-8 pl-9 text-xs font-semibold text-[#1F1B2C] placeholder:font-normal placeholder:text-[#938DA3] ring-1 ring-[#E6E4EE] focus:bg-white focus:ring-2 focus:ring-[#1F1B2C] focus:outline-none"
             />
             {query && (
@@ -467,7 +624,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
           </button>
         </div>
 
-        {/* Judgment Live Count Chips — Clear solid black when active */}
+        {/* Judgment / Position Live Count Chips */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
           {judgmentChips.map((chip) => {
             const cnt = judgmentCounts[chip.key] ?? 0;
@@ -495,7 +652,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
           })}
         </div>
 
-        {/* University Horizontal Chips — Solid high-contrast selected pill */}
+        {/* University Horizontal Chips */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
           {['전체', ...universities].map((u) => {
             const active = univFilter === u;
@@ -519,7 +676,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
           })}
         </div>
 
-        {/* Sub-filters: Track + Type/Gun + Sort — Solid dark when actively filtered */}
+        {/* Sub-filters: Track + Gun + Sort */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#EFEFF4]">
           <div className="flex flex-wrap items-center gap-1.5">
             <select
@@ -542,26 +699,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
               <option value="예체능">예체능</option>
             </select>
 
-            {mode === 'susi' ? (
-              <select
-                aria-label="수시 전형유형 선택"
-                value={typeFilter}
-                onChange={(e) => {
-                  setTypeFilter(e.target.value);
-                  resetPage();
-                }}
-                className={`rounded-xl px-2.5 py-1.5 text-xs font-bold ring-1 focus:outline-none transition ${
-                  typeFilter !== '전체'
-                    ? 'bg-[#1F1B2C] text-white ring-[#1F1B2C]'
-                    : 'bg-[#F3F2F7] text-[#494459] ring-[#E4E2EC]'
-                }`}
-              >
-                <option value="전체">전형: 전체</option>
-                <option value="교과">학생부교과</option>
-                <option value="종합">학생부종합</option>
-                <option value="논술">논술전형</option>
-              </select>
-            ) : (
+            {mode === 'jeongsi' && (
               <select
                 aria-label="정시 모집군 선택"
                 value={gunFilter}
@@ -591,7 +729,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
               onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
               className="rounded-xl bg-[#F3F2F7] px-2.5 py-1.5 text-xs font-bold text-[#494459] ring-1 ring-[#E4E2EC] focus:outline-none"
             >
-              <option value="fit">내 성적 적합순</option>
+              <option value="fit">{mode === 'hakjong' ? '70%컷 근접순' : '내 성적 적합순'}</option>
               <option value="cutHigh">입결 높은순</option>
               <option value="cutLow">입결 여유순</option>
               <option value="univ">대학 기본순</option>
@@ -602,16 +740,16 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
 
       {/* Result Count Caption + Applied Criteria Pill */}
       <div className="flex flex-wrap items-center justify-between gap-1.5 px-1 text-xs text-[#5F5A70]">
-        <span className="flex items-center gap-1.5">
+        <span className="flex flex-wrap items-center gap-1.5">
           조회 결과 <strong className="text-[#1F1B2C] tabular-nums">{activeTotal.toLocaleString()}</strong>개 모집단위
           <span className="rounded-full bg-[#EAE8F2] px-2.5 py-0.5 text-[10.5px] font-bold text-[#1F1B2C] tabular-nums">
-            {mode === 'susi'
-              ? `내 상위 누적 ${effectivePct.toFixed(1)}% 기준`
-              : `내 모의 백분위 ${profile.mockPct.toFixed(1)} 기준`}
+            {mode === 'jeongsi'
+              ? `전국 모의 백분위 ${profile.mockPct.toFixed(1)} 기준`
+              : `교내 내신 추정 상위 ${effectivePct.toFixed(1)}% (${hsLabel.short})`}
           </span>
         </span>
         <span className="text-[11px] text-[#7A748A] font-semibold">
-          카드를 누르면 상세 바텀시트가 열려요
+          카드를 누르면 상세 입결·체크리스트가 열려요
         </span>
       </div>
 
@@ -625,7 +763,6 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
             onClick={() => {
               setUnivFilter('전체');
               setTrackFilter('전체');
-              setTypeFilter('전체');
               setGunFilter('전체');
               setJudgmentFilter('전체');
               setOnlyFavs(false);
@@ -636,11 +773,15 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
             필터 전체 초기화
           </button>
         </div>
-      ) : mode === 'susi' ? (
+      ) : mode === 'gyogwa' || mode === 'hakjong' ? (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {finalSusiList.slice(0, visibleCount).map((r) => {
+          {activeSusiList.slice(0, visibleCount).map((r) => {
             const jSt = JUDGMENT_STYLES[r.judgment] ?? JUDGMENT_STYLES['참고(컷미공개)'];
             const isFav = favorites.has(r.favKey);
+            const rangeInfo = formatSusiRangeLabel(r.diffPct);
+            const showGeneralWarning =
+              mode === 'hakjong' && hsType === 'general' && r.hsBias === 'high';
+            const isHighVariance = r.spread !== null && r.spread !== undefined && r.spread >= 0.5;
 
             return (
               <div
@@ -670,9 +811,9 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
                         <span className="rounded-lg bg-[#F6F5FA] px-2 py-0.5 text-[11px] font-semibold leading-none text-[#5F5A70]">
                           {r.t} · {r.tr}
                         </span>
-                        {r.note && (
-                          <span className="rounded-lg bg-[#F6F5FA] px-2 py-0.5 text-[10.5px] font-semibold leading-none text-[#686378] ring-1 ring-[#E6E4EE]">
-                            {r.note}
+                        {isHighVariance && (
+                          <span className="rounded-lg bg-[#FDF5E4] px-1.5 py-0.5 text-[10px] font-bold leading-none text-[#8F5B10] ring-1 ring-[#F2D7A4]">
+                            변동성 주의
                           </span>
                         )}
                       </div>
@@ -709,20 +850,55 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
                       </div>
                       <ChevronRight className="h-4 w-4 shrink-0 text-[#C4C0D2] group-hover:text-[#1F1B2C]" />
                     </div>
+
+                    {/* Admission Feature Tags */}
+                    {r.tags && r.tags.length > 0 && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                        {r.tags.map((tag) => (
+                          <span
+                            key={tag}
+                            className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                              tag === '특목·자사 강세'
+                                ? 'bg-[#FCEEF4] text-[#A23567]'
+                                : tag === '교과+서류'
+                                  ? 'bg-[#EFEBFB] text-[#5A4896]'
+                                  : 'bg-[#F3F2F7] text-[#5F5A70]'
+                            }`}
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                {/* Numeric Metric Grid — Clean neutral box */}
+                {/* General High School Bias Warning for High-Bias Hakjong */}
+                {showGeneralWarning && (
+                  <div className="mt-2.5 flex items-start gap-1.5 rounded-xl bg-[#FDF5E4] px-2.5 py-1.5 text-[11px] font-semibold leading-snug text-[#84530C] ring-1 ring-[#F2D7A4]">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#C9851C]" />
+                    <span>
+                      특목·자사고 포함 70%컷입니다. 일반고 실제 합격선은 통상{' '}
+                      <strong>0.5~1.0등급 더 높게</strong> 형성되니 보수적으로 참고하세요.
+                    </span>
+                  </div>
+                )}
+
+                {/* Numeric Metric Grid */}
                 <div className="mt-3 grid grid-cols-3 gap-2 rounded-2xl bg-[#F6F5FA] p-2.5 text-center tabular-nums">
                   <div>
-                    <div className="text-[10px] font-semibold text-[#686378]">3개년 70%컷 평균(9등급)</div>
+                    <div className="text-[10px] font-semibold text-[#686378]">
+                      {getYrLabel(r.yrCnt)}
+                    </div>
                     <div className="mt-0.5 text-sm font-extrabold text-[#1F1B2C]">
                       {r.avg !== null ? `${r.avg.toFixed(2)}등급` : '-'}
                     </div>
-                    <div className="text-[9.5px] font-medium text-[#938DA3]">과거 9등급제</div>
+                    <div className="text-[9.5px] font-medium text-[#938DA3]">
+                      과거 9등급 · {r.yrCnt ?? 1}개년
+                    </div>
                   </div>
                   <div>
-                    <div className="text-[10px] font-semibold text-[#686378]">환산 상위 누적</div>
+                    <div className="text-[10px] font-semibold text-[#686378]">교내 환산 상위</div>
                     <div className="mt-0.5 text-sm font-extrabold text-[#6350A8]">
                       {r.reqPct !== null ? `상위 ${r.reqPct.toFixed(1)}%` : '-'}
                     </div>
@@ -731,21 +907,23 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] font-semibold text-[#686378]">내 상위% 대비</div>
+                    <div className="text-[10px] font-semibold text-[#686378]">
+                      {mode === 'hakjong' ? '전체 컷 대비 위치' : '교내 상위% 비교'}
+                    </div>
                     <div
                       className={`mt-0.5 text-xs font-extrabold ${
-                        r.diffPct !== null && r.diffPct >= -0.05 ? 'text-[#1D6E5C]' : 'text-[#B53F74]'
+                        rangeInfo.tone === 'good'
+                          ? 'text-[#1D6E5C]'
+                          : rangeInfo.tone === 'mid'
+                            ? 'text-[#2B5889]'
+                            : rangeInfo.tone === 'warn'
+                              ? 'text-[#B53F74]'
+                              : 'text-[#7A748A]'
                       }`}
                     >
-                      {r.diffPct === null
-                        ? '-'
-                        : Math.abs(r.diffPct) < 0.05
-                          ? '컷 동일(0.0%p)'
-                          : r.diffPct > 0
-                            ? `+${r.diffPct.toFixed(1)}%p 여유`
-                            : `${r.diffPct.toFixed(1)}%p 부족`}
+                      {rangeInfo.title}
                     </div>
-                    <div className="text-[9.5px] font-medium text-[#938DA3]">내 {effectivePct.toFixed(1)}% 비교</div>
+                    <div className="text-[9.5px] font-medium text-[#938DA3]">{rangeInfo.sub}</div>
                   </div>
                 </div>
 
@@ -863,7 +1041,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
                     <div className="mt-0.5 text-sm font-extrabold text-[#22746A]">
                       {profile.mockPct.toFixed(1)}
                     </div>
-                    <div className="text-[9.5px] font-medium text-[#938DA3]">만점 100</div>
+                    <div className="text-[9.5px] font-medium text-[#938DA3]">전국 만점 100</div>
                   </div>
                   <div>
                     <div className="text-[10px] font-semibold text-[#686378]">백분위 차이</div>

@@ -59,11 +59,13 @@ export const DeptDetailSheet: React.FC<DeptDetailSheetProps> = ({
   const [expandedSheet, setExpandedSheet] = useState(false);
   const [dragStartY, setDragStartY] = useState<number | null>(null);
   const [dragOffsetY, setDragOffsetY] = useState<number>(0);
+  const [hakjongChecks, setHakjongChecks] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     setExpandedSheet(false);
     setDragOffsetY(0);
     setDragStartY(null);
+    setHakjongChecks({});
   }, [target]);
 
   if (!target) return null;
@@ -357,13 +359,20 @@ export const DeptDetailSheet: React.FC<DeptDetailSheetProps> = ({
         {target.mode === 'susi' && target.sim && (
           <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl bg-[#F6F5FA] p-3 text-center ring-1 ring-[#E8E6F0]">
             <div>
-              <div className="text-[11px] font-semibold text-[#686378]">3개년 70%컷 평균 (과거 9등급)</div>
+              <div className="text-[11px] font-semibold text-[#686378]">
+                {target.sim.yrCnt === 3
+                  ? '3개년 70%컷 평균'
+                  : target.sim.yrCnt === 2
+                    ? '2개년 70%컷 평균'
+                    : '단년도 70%컷'}{' '}
+                (과거 9등급)
+              </div>
               <div className="mt-0.5 text-base font-extrabold text-[#1F1B2C] tabular-nums">
                 {fmt(target.sim.avg)}등급
               </div>
             </div>
             <div>
-              <div className="text-[11px] font-semibold text-[#686378]">환산 상위 누적(%)</div>
+              <div className="text-[11px] font-semibold text-[#686378]">교내 환산 상위(%)</div>
               <div className="mt-0.5 text-base font-extrabold text-[#6350A8] tabular-nums">
                 상위 {fmt(target.sim.reqPct, 1)}%
               </div>
@@ -373,6 +382,73 @@ export const DeptDetailSheet: React.FC<DeptDetailSheetProps> = ({
               <div className="mt-0.5 text-sm font-extrabold text-[#D45D92] tabular-nums">
                 {target.sim.g5Label || '-'}
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* Hakjong Self-Diagnosis Checklist (only for 종합) */}
+        {target.mode === 'susi' && target.typeLabel === '종합' && (
+          <div className="mt-4 rounded-2xl bg-[#F6F2FF] p-3.5 ring-1 ring-[#DFD6F7]">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-extrabold text-[#3F3563]">
+                📋 학생부종합전형 자가진단 체크리스트
+              </div>
+              <span className="rounded-full bg-white px-2 py-0.5 text-[10.5px] font-extrabold text-[#5A4896] ring-1 ring-[#D8CEEF] tabular-nums">
+                {Object.values(hakjongChecks).filter(Boolean).length} / 4 확인
+              </span>
+            </div>
+            <p className="mt-1 text-[11px] leading-snug text-[#5A4F7A]">
+              학종은 내신 70%컷만으로 적정 여부를 판단할 수 없습니다. 아래 4가지를 직접 점검해 보세요.
+            </p>
+            <div className="mt-2.5 space-y-1.5">
+              {[
+                {
+                  id: 'hs',
+                  label:
+                    target.sim?.hsBias === 'high'
+                      ? '고교 유형 감안: 특목·자사고 강세 전형이므로 일반고라면 70%컷보다 0.5~1.0등급 이상 높은 내신·역량을 갖췄는가?'
+                      : '고교 유형 감안: 우리 학교 선배들의 실제 합격선과 내 내신 추이(상승·유지)를 함께 확인했는가?',
+                },
+                {
+                  id: 'csat',
+                  label: target.sim?.csatMin
+                    ? '수능 최저학력기준: 이 전형은 수능 최저가 적용됩니다. 모의고사 기준으로 안정 충족이 가능한가?'
+                    : '수능 최저 미적용: 수능 최저가 없어 서류·비교과 경쟁이 더 치열합니다. 내신 외 차별화 강점이 있는가?',
+                },
+                {
+                  id: 'setek',
+                  label:
+                    '생기부(세특·과목선택): 지원 학과와 연결된 진로·심화 선택과목 이수 및 탐구 기록의 깊이가 충분한가?',
+                },
+                {
+                  id: 'interview',
+                  label: target.sim?.interview
+                    ? '면접 경쟁력: 제시문 또는 서류 기반 면접이 반영됩니다. 논리적 답변·교과 심화 대비가 가능한가?'
+                    : '서류 100% 완성도: 면접 없이 서류만으로 평가됩니다. 3년간의 학업·진로 일관성이 생기부에 잘 드러나는가?',
+                },
+              ].map((item) => {
+                const checked = !!hakjongChecks[item.id];
+                return (
+                  <label
+                    key={item.id}
+                    className={`flex cursor-pointer items-start gap-2 rounded-xl px-2.5 py-2 text-[11px] leading-snug transition ${
+                      checked
+                        ? 'bg-white text-[#1F1B2C] ring-1 ring-[#BFAEEB]'
+                        : 'bg-white/65 text-[#4E4668] hover:bg-white'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() =>
+                        setHakjongChecks((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
+                      }
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#6350A8]"
+                    />
+                    <span className={checked ? 'font-bold' : 'font-medium'}>{item.label}</span>
+                  </label>
+                );
+              })}
             </div>
           </div>
         )}

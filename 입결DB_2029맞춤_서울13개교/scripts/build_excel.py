@@ -55,6 +55,53 @@ def col_letter(cols: List[str], name: str) -> str:
     return get_column_letter(cols.index(name) + 1)
 
 
+def normalize_susi_adm(u: str, adm: str) -> str:
+    """연도별 표기/구분자 차이로 3개년 추적이 끊긴 동일 전형명을 정규화합니다 (고려대·중앙대·한국외대·서울과기대)."""
+    s = str(adm).strip()
+    if s.lower() == "nan":
+        return ""
+    if u == "고려대":
+        s = s.replace("학생부교과-", "학생부교과:")
+        s = s.replace("학생부종합-", "학생부종합:")
+    elif u == "중앙대":
+        s = {
+            "학생부교과(지역균형)": "학생부교과(지역균형전형)",
+            "학생부종합(CAU융합형인재)": "학생부종합(CAU융합형인재전형)",
+            "학생부종합(CAU탐구형인재)": "학생부종합(CAU탐구형인재전형)",
+        }.get(s, s)
+    elif u == "한국외대":
+        s = {
+            "학생부종합(학생부종합전형(면접형))": "학생부종합(면접형)",
+            "학생부종합(학생부종합전형(서류형))": "학생부종합(서류형)",
+        }.get(s, s)
+    elif u == "서울과기대":
+        s = {
+            "고교추천전형": "학생부교과(고교추천전형)",
+            "학교생활우수자전형": "학생부종합(학교생활우수자전형)",
+        }.get(s, s)
+    return s
+
+
+_LANG_DEPT_KEYWORDS = (
+    "중어", "중국", "영어", "불어", "프랑스", "독어", "독일", "노어", "러시아",
+    "서어", "스페인", "일어", "일본", "아랍", "외국어", "국제학", "국제통상", "어문",
+)
+
+
+def is_high_school_bias_hakjong(u: str, t: str, adm: str, dept: str) -> bool:
+    if t != "종합":
+        return False
+    a = str(adm).replace(" ", "")
+    is_lang = any(k in str(dept) for k in _LANG_DEPT_KEYWORDS)
+    return (
+        (u == "서울대" and "일반" in a)
+        or (u == "연세대" and ("활동우수" in a or "국제형" in a))
+        or (u == "고려대" and ("계열적합" in a or "사이버국방" in a))
+        or (u == "성균관대" and "과학인재" in a)
+        or (is_lang and u in {"서울대", "연세대", "고려대", "서강대", "성균관대", "한양대", "한국외대"})
+    )
+
+
 def load_all_checkpoints() -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     susi_frames = []
     jeongsi_frames = []
@@ -78,6 +125,12 @@ def load_all_checkpoints() -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
 
     df_jeongsi["모집군"] = (
         df_jeongsi["모집군"].fillna("").astype(str).str.strip().replace({"": "-", "nan": "-"})
+    )
+
+    # 연도별 표기/구분자 불일치 전형명 정규화 (엑셀·웹 공통 적용)
+    df_susi["세부전형명"] = df_susi.apply(
+        lambda r: normalize_susi_adm(str(r["대학명"]).strip(), str(r["세부전형명"]).strip()),
+        axis=1,
     )
 
     for col in ["학년도", "모집인원", "지원인원", "충원합격순위"]:
@@ -548,15 +601,20 @@ def build_simulator_sheet(ws, df_susi: pd.DataFrame, df_jeongsi: pd.DataFrame):
             cell.number_format = "0" if c_i < 24 else "0.0"
 
     ws.merge_cells("U11:X14")
-    ws["U11"] = "※ 환산 원리:\n9등급 소수 컷을 구간 중앙값 선형 보간으로 상위 누적 백분위(%) 환산 후 5등급제 구간(10/34/66/90/100%)에 대조합니다."
-    ws["U11"].font = Font(name=FONT_NAME, size=8.5, color="334155")
+    ws["U11"] = (
+        "※ 환산·판정 원리:\n"
+        "• 교내 내신(9등급 70%컷)을 상위 누적(%)으로 환산합니다(전국 수능 백분위와 다름).\n"
+        "• 교과전형만 안정·적정·소신·상향 판정(1개년 표본은 단년도 참고).\n"
+        "• 학종(종합)은 정성평가이므로 '내신 여유/70%컷 부근/열세'만 참고 표시(특목·자사 강세 전형은 일반고 보수 보정)."
+    )
+    ws["U11"].font = Font(name=FONT_NAME, size=8.0, color="334155")
     ws["U11"].fill = PatternFill("solid", fgColor=LIGHT_YELLOW)
     ws["U11"].alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
     ws["U11"].border = THIN_BORDER
 
     # SECTION A (LEFT A16:N...): 수시 비교 시뮬레이터
     ws.merge_cells("A15:N15")
-    ws["A15"] = "▶ [수시 비교 영역] 대학·전형·표준모집단위별 3개년 70% 컷(9등급) → 5등급제/누적백분위 환산 및 자동 판정"
+    ws["A15"] = "▶ [수시 입결 비교] 교과(정량 판정) · 종합(학종 분포 참고, 안정·적정 미사용) · 논술(참고) 분리 기준 적용"
     ws["A15"].font = Font(name=FONT_NAME, size=10.5, bold=True, color="FFFFFF")
     ws["A15"].fill = PatternFill("solid", fgColor=NAVY)
     ws["A15"].alignment = Alignment(horizontal="left", vertical="center")
@@ -564,9 +622,9 @@ def build_simulator_sheet(ws, df_susi: pd.DataFrame, df_jeongsi: pd.DataFrame):
 
     susi_headers = [
         "대학명", "전형유형", "세부전형명", "계열", "표준모집단위명",
-        "2024\n70%컷", "2025\n70%컷", "2026\n70%컷", "3개년 평균\n70%컷",
-        "3개년 추이\n(24→26)", "요구 상위\n누적(%)", "5등급제\n환산 구간",
-        "희망필터", "2029 맞춤 판정"
+        "2024\n70%컷", "2025\n70%컷", "2026\n70%컷", "보유연도 평균\n70%컷",
+        "3개년 추이\n(24→26)", "교내 요구\n상위(%)", "5등급제\n환산 구간",
+        "희망필터", "2029 입결 비교\n(교과·학종 분리)"
     ]
     for c_i, h in enumerate(susi_headers, start=1):
         ws.cell(16, c_i, h)
@@ -630,13 +688,22 @@ def build_simulator_sheet(ws, df_susi: pd.DataFrame, df_jeongsi: pd.DataFrame):
             f'IF(K{r}<=90,"4등급 ("&TEXT(K{r},"0.0")&"%)","5등급 ("&TEXT(K{r},"0.0")&"%)")))))'
         )
         ws.cell(r, 13, f'=IF(AND(OR($D$8="전체",D{r}=$D$8),OR($D$9="전체",B{r}=$D$9)),"★일치","-")')
+        hs_high = is_high_school_bias_hakjong(
+            str(row["대학명"]), str(row["전형유형"]), str(row["세부전형명"]), str(row["표준모집단위명(3개년추적용)"])
+        )
+        hakjong_req_expr = f"MAX(1,K{r}-4)" if hs_high else f"K{r}"
         ws.cell(
             r, 14,
-            f'=IF(NOT(ISNUMBER(K{r})),"참고(컷미공개)",'
+            f'=IF(B{r}="논술","참고(논술·수시DB확인)",'
+            f'IF(NOT(ISNUMBER(K{r})),"참고(컷미공개)",'
+            f'IF(COUNT(F{r}:H{r})=1,"참고(단년도)",'
             f'IF(AND(NOT(ISNUMBER($D$6)),$D$5<1.5,K{r}<=10),"참고(1등급내 경합)",'
+            f'IF(B{r}="종합",'
+            f'IF({hakjong_req_expr}-$K$5>=2.5,"내신 여유 구간",'
+            f'IF({hakjong_req_expr}-$K$5>=-2,"70%컷 부근(참고)","내신 열세 구간")),'
             f'IF(K{r}-$K$5>=2,"안정",'
             f'IF(K{r}-$K$5>=-1,"적정",'
-            f'IF(K{r}-$K$5>=-4,"소신","상향")))))'
+            f'IF(K{r}-$K$5>=-4,"소신","상향"))))))))'
         )
 
         is_z = (r % 2 == 0)
@@ -663,7 +730,12 @@ def build_simulator_sheet(ws, df_susi: pd.DataFrame, df_jeongsi: pd.DataFrame):
         ('"적정"', "DBEAFE", "1E40AF"),
         ('"소신"', "FEF9C3", "854D0E"),
         ('"상향"', "FEE2E2", "991B1B"),
+        ('"내신 여유 구간"', "DCFCE7", "166534"),
+        ('"70%컷 부근(참고)"', "DBEAFE", "1E40AF"),
+        ('"내신 열세 구간"', "FFEDD5", "9A3412"),
         ('"참고(1등급내 경합)"', "F3E8FF", "6B21A8"),
+        ('"참고(단년도)"', "F1F5F9", "475569"),
+        ('"참고(논술·수시DB확인)"', "F1F5F9", "475569"),
     ]
     for formula_str, bg, fg in cf_rules_susi:
         ws.conditional_formatting.add(

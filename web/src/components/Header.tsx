@@ -17,7 +17,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenDedication,
 }) => {
   const navItems: Array<{ id: ActiveTab; label: string }> = [
-    { id: 'sim', label: '2029 맞춤판정' },
+    { id: 'sim', label: '2029 입결 비교' },
     { id: 'susi', label: '수시 DB' },
     { id: 'jeongsi', label: '정시 DB' },
     { id: 'reform', label: '대학별 가이드' },

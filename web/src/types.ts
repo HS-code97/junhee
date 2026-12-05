@@ -1,9 +1,22 @@
+export type HighSchoolType = 'general' | 'special' | 'science';
+
+export type SimMode = 'gyogwa' | 'hakjong' | 'jeongsi';
+
 export type SusiJudgment =
   | '안정'
   | '적정'
   | '소신'
   | '상향'
   | '참고(1등급내 경합)'
+  | '참고(단년도)'
+  | '참고(컷미공개)';
+
+export type HakjongPosition =
+  | '내신 여유 구간'
+  | '70%컷 부근(참고)'
+  | '내신 열세 구간'
+  | '참고(1등급내 경합)'
+  | '참고(단년도)'
   | '참고(컷미공개)';
 
 export type JeongsiJudgment =
@@ -20,6 +33,8 @@ export interface StudentProfile {
   customCumPct: number | null;
   /** ③ 모의고사 국수탐 평균 백분위 (0 ~ 100) */
   mockPct: number;
+  /** ④ 출신 고교 유형 (학종 해석 보정용) */
+  highSchoolType: HighSchoolType;
 }
 
 export interface SusiSimRow {
@@ -39,6 +54,18 @@ export interface SusiSimRow {
   q26: number | null;
   r26: number | null;
   note: string;
+  /** 실제 70%컷 보유 연도 수 (1~3) */
+  yrCnt?: number;
+  /** 3개년 내 최고-최저 컷 편차(등급) */
+  spread?: number | null;
+  /** 특목·자사고 혼재 영향도 */
+  hsBias?: 'high' | 'mid' | 'low';
+  /** 수능 최저학력기준 적용 여부 */
+  csatMin?: boolean;
+  /** 면접 평가 유무 */
+  interview?: boolean;
+  /** 전형 특성 요약 태그 */
+  tags?: string[];
 }
 
 export interface JeongsiSimRow {

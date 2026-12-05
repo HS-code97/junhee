@@ -204,30 +204,30 @@ export const IntroOnboarding: React.FC<IntroOnboardingProps> = ({
                   <SlidersHorizontal className="h-5.5 w-5.5" />
                 </div>
                 <div>
-                  <span className="text-xs font-bold text-[#6350A8]">사용법 2 / 3 · 내 성적 입력 팁</span>
+                  <span className="text-xs font-bold text-[#6350A8]">사용법 2 / 3 · 전형별 분리 비교</span>
                   <h2 className="mt-1 text-lg font-extrabold text-[#1F1B2C]">
-                    수시·정시 2개만 넣고 조회 버튼을 누르면
+                    교과 · 학종 · 정시를 나누어
                     <br />
-                    1,854개 학과를 한눈에 판정해요
+                    오해 없는 기준으로 비교해요
                   </h2>
                 </div>
 
                 <div className="space-y-2 text-[12.5px]">
                   <div className="rounded-xl bg-[#F6F5FA] p-3">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-[#1F1B2C]">① 수시 · 5등급제 내신 평균 (상위 누적% 양방향 연동)</span>
+                      <span className="font-bold text-[#1F1B2C]">① 수시·교과 vs 수시·종합(학종) 분리</span>
                       <span className="rounded-full bg-[#1F1B2C] px-2 py-0.5 text-[10px] font-bold text-white">
-                        Z계산기 내장
+                        고교유형 선택
                       </span>
                     </div>
                     <p className="mt-1 text-[#5F5A70] leading-relaxed">
-                      내신 평균을 조절하면 하위 <strong>추정 상위 누적(%)</strong>이 즉시 따라 바뀌고, 반대로 상위 누적(%)을 수정하면 내신 평균도 자동으로 역산 연동됩니다.
+                      <strong>교과전형</strong>은 교내 석차 상위(%)로 비교하고, <strong>학종</strong>은 특목·자사고 혼재와 정성평가 특성상 ‘적정’을 단정하지 않고 <strong>내신 분포 위치 + 자가진단 체크리스트</strong>를 제공합니다.
                     </p>
                   </div>
                   <div className="rounded-xl bg-[#F6F5FA] p-3">
-                    <div className="font-bold text-[#1F1B2C]">② 정시 · 모의고사 국수탐 평균 백분위</div>
+                    <div className="font-bold text-[#1F1B2C]">② 정시 · 전국 모의고사 국수탐 평균 백분위</div>
                     <p className="mt-0.5 text-[#5F5A70]">
-                      통합수능 개편으로 과거 환산점수 대신 <strong>3개년 국수탐 백분위 70%컷</strong>과 비교해 상대 위치를 알려줘요.
+                      통합수능 개편으로 과거 환산점수 대신 <strong>3개년 국수탐 백분위 70%컷</strong>과 비교해 전국 상대 위치를 알려줘요.
                     </p>
                   </div>
                 </div>

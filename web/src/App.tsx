@@ -12,6 +12,7 @@ import { Header, type ActiveTab } from './components/Header';
 import { BottomNav } from './components/BottomNav';
 import { IntroOnboarding } from './components/IntroOnboarding';
 import { DedicationModal } from './components/DedicationModal';
+import { JudgmentPrincipleModal } from './components/JudgmentPrincipleModal';
 import {
   SimulatorTab,
   makeJeongsiFavKey,
@@ -38,6 +39,7 @@ const DEFAULT_PROFILE: StudentProfile = {
   grade5: 1.15,
   customCumPct: 7.5,
   mockPct: 94.0,
+  highSchoolType: 'general',
 };
 
 export const App: React.FC = () => {
@@ -86,6 +88,7 @@ export const App: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('sim');
   const [showDedication, setShowDedication] = useState<boolean>(false);
+  const [showPrinciple, setShowPrinciple] = useState<boolean>(false);
 
   // Core dataset (loaded immediately)
   const [simData, setSimData] = useState<SimMetaPayload | null>(null);
@@ -297,6 +300,7 @@ export const App: React.FC = () => {
             favorites={favorites}
             onToggleFavorite={handleToggleFavorite}
             onSelectDetail={handleOpenDetail}
+            onOpenPrinciple={() => setShowPrinciple(true)}
           />
         )}
 
@@ -333,14 +337,24 @@ export const App: React.FC = () => {
 
         {/* Footer Credit + Secondary Excel Download */}
         <footer className="glass-card mt-10 rounded-[24px] p-5 text-center ring-1 ring-[#E6E4EE] space-y-2.5">
-          <button
-            type="button"
-            onClick={() => setShowDedication(true)}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#F3F2F7] px-3.5 py-1 text-xs font-bold text-[#1F1B2C] ring-1 ring-[#E4E2EC] hover:bg-[#EAE8F2] transition"
-          >
-            <Info className="h-3.5 w-3.5 text-[#5F5A70]" />
-            현 고1(2029학년도 대학 입학 예정) 대상 · 데이터 기준 및 안내
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowPrinciple(true)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#EFEBFB] px-3.5 py-1 text-xs font-extrabold text-[#4A3B82] ring-1 ring-[#D8CEEF] hover:bg-[#E4DBFA] transition"
+            >
+              <Info className="h-3.5 w-3.5 text-[#6350A8]" />
+              수시·정시 판정 원칙 및 설계 배경 보기
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowDedication(true)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#F3F2F7] px-3.5 py-1 text-xs font-bold text-[#1F1B2C] ring-1 ring-[#E4E2EC] hover:bg-[#EAE8F2] transition"
+            >
+              <Info className="h-3.5 w-3.5 text-[#5F5A70]" />
+              데이터 기준 및 안내
+            </button>
+          </div>
           <p className="text-[11px] leading-relaxed text-[#7A748A]">
             수도권 주요 22개 대학 본캠퍼스(단국대 죽전캠퍼스 포함) 정원 내 일반전형 · 각 대학 입학처 공식 자료 및 대입정보포털 어디가(adiga.kr) 기반 · 최종 지원 시 반드시 각 대학 모집요강 원문을 확인하세요.
           </p>
@@ -385,6 +399,9 @@ export const App: React.FC = () => {
 
       {/* Data Source & Target Audience Info Modal */}
       <DedicationModal open={showDedication} onClose={() => setShowDedication(false)} />
+
+      {/* Susi/Jeongsi Judgment Principle & Design Rationale Modal */}
+      <JudgmentPrincipleModal open={showPrinciple} onClose={() => setShowPrinciple(false)} />
     </div>
   );
 };

@@ -61,6 +61,122 @@ def clean_text(val: Any) -> str:
     return "" if s.lower() == "nan" else s
 
 
+def normalize_susi_adm(u: str, adm: str) -> str:
+    """연도별 표기/구분자 차이로 3개년 추적이 끊긴 동일 전형명을 정규화합니다."""
+    s = adm.strip()
+    if u == "고려대":
+        # 2024년 '-' 표기와 2025~2026년 ':' 표기 통일
+        s = s.replace("학생부교과-", "학생부교과:")
+        s = s.replace("학생부종합-", "학생부종합:")
+    elif u == "중앙대":
+        # '전형' 접미사 유무 통일
+        mapping = {
+            "학생부교과(지역균형)": "학생부교과(지역균형전형)",
+            "학생부종합(CAU융합형인재)": "학생부종합(CAU융합형인재전형)",
+            "학생부종합(CAU탐구형인재)": "학생부종합(CAU탐구형인재전형)",
+        }
+        s = mapping.get(s, s)
+    elif u == "한국외대":
+        mapping = {
+            "학생부종합(학생부종합전형(면접형))": "학생부종합(면접형)",
+            "학생부종합(학생부종합전형(서류형))": "학생부종합(서류형)",
+        }
+        s = mapping.get(s, s)
+    elif u == "서울과기대":
+        mapping = {
+            "고교추천전형": "학생부교과(고교추천전형)",
+            "학교생활우수자전형": "학생부종합(학교생활우수자전형)",
+        }
+        s = mapping.get(s, s)
+    return s
+
+
+_LANG_DEPT_KEYWORDS = (
+    "중어", "중국", "영어", "불어", "프랑스", "독어", "독일", "노어", "러시아",
+    "서어", "스페인", "일어", "일본", "아랍", "외국어", "국제학", "국제통상", "어문",
+)
+
+
+def infer_susi_meta(u: str, t: str, adm: str, dept: str) -> Dict[str, Any]:
+    """전형·대학·학과 특성에 따른 고교유형 편차 및 전형요소 메타데이터 추론."""
+    a = adm.replace(" ", "")
+    is_lang_dept = any(k in dept for k in _LANG_DEPT_KEYWORDS)
+
+    high_school_bias = "low"
+    if t == "종합":
+        if (
+            (u == "서울대" and "일반" in a)
+            or (u == "연세대" and ("활동우수" in a or "국제형" in a))
+            or (u == "고려대" and ("계열적합" in a or "사이버국방" in a))
+            or (u == "성균관대" and "과학인재" in a)
+            or (is_lang_dept and u in {"서울대", "연세대", "고려대", "서강대", "성균관대", "한양대", "한국외대"})
+        ):
+            high_school_bias = "high"
+        else:
+            high_school_bias = "mid"
+
+    # 수능 최저학력기준 적용 여부 (주요 전형 기준)
+    has_csat_min = False
+    if t == "교과":
+        # 수능최저 미적용 교과전형 예외
+        if (
+            (u == "건국대" and "지역균형" in a)
+            or (u == "동국대" and "학교장추천" in a)
+            or (u == "이화여대" and "고교추천" in a)
+        ):
+            has_csat_min = False
+        else:
+            has_csat_min = True
+    elif t == "종합":
+        if (
+            (u == "서울대" and "지역균형" in a)
+            or (u == "연세대" and "활동우수" in a)
+            or (u == "고려대" and "학업우수" in a)
+            or (u == "이화여대" and "미래인재" in a and "면접" not in a)
+            or (u == "홍익대" and "학교생활우수자" in a)
+        ):
+            has_csat_min = True
+
+    # 면접 평가 유무
+    has_interview = False
+    if t == "종합":
+        if "서류형" in a or "학업우수" in a or "융합형" in a or "탐구형" in a or "학교생활우수자" in a:
+            has_interview = False
+        elif any(
+            k in a
+            for k in (
+                "면접", "활동우수", "계열적합", "자기추천", "네오르네상스",
+                "DoDream", "프런티어", "일반전형", "지역균형", "과학인재", "사이버국방",
+            )
+        ):
+            has_interview = True
+    elif t == "교과":
+        if (u == "이화여대" and "고교추천" in a) or (u == "연세대" and "추천형" in a):
+            has_interview = True
+
+    # 교과+서류 정성평가 혼합 여부
+    has_holistic_in_gyogwa = t == "교과" and u in {"고려대", "건국대", "경희대", "동국대", "성균관대"}
+
+    tags: List[str] = []
+    if high_school_bias == "high":
+        tags.append("특목·자사 강세")
+    if has_holistic_in_gyogwa:
+        tags.append("교과+서류")
+    if has_csat_min:
+        tags.append("수능최저")
+    elif t == "종합":
+        tags.append("수능최저 없음")
+    if has_interview:
+        tags.append("면접")
+
+    return {
+        "hsBias": high_school_bias,
+        "csatMin": has_csat_min,
+        "interview": has_interview,
+        "tags": tags[:3],
+    }
+
+
 def g9_to_cum_pct(avg_cut: Optional[float]) -> Optional[float]:
     if avg_cut is None:
         return None
@@ -207,6 +323,12 @@ def main():
     for c in jeongsi_float_cols:
         df_jeongsi[c] = df_jeongsi[c].round(2)
 
+    # 연도별 표기/구분자 불일치 전형명 정규화 (고려대 ':'/'-', 중앙대/한국외대 표기 통일)
+    df_susi["세부전형명"] = df_susi.apply(
+        lambda r: normalize_susi_adm(clean_text(r["대학명"]), clean_text(r["세부전형명"])),
+        axis=1,
+    )
+
     susi_raw: List[Dict[str, Any]] = []
     for idx, rec in enumerate(df_susi.to_dict(orient="records")):
         susi_raw.append({
@@ -318,6 +440,9 @@ def main():
         valid_cuts = [x for x in (c24, c25, c26) if x is not None]
         avg_cut = sum(valid_cuts) / len(valid_cuts) if valid_cuts else None
         req_pct = g9_to_cum_pct(avg_cut)
+        yr_cnt = len(valid_cuts)
+        cut_spread = round(max(valid_cuts) - min(valid_cuts), 2) if yr_cnt >= 2 else None
+        meta_info = infer_susi_meta(u, t, adm, d)
 
         susi_sim.append({
             "id": idx,
@@ -336,6 +461,12 @@ def main():
             "q26": susi_quota26_map.get(k_base),
             "r26": susi_rate26_map.get(k_base),
             "note": susi_note_map.get(k_base, ""),
+            "yrCnt": yr_cnt,
+            "spread": cut_spread,
+            "hsBias": meta_info["hsBias"],
+            "csatMin": meta_info["csatMin"],
+            "interview": meta_info["interview"],
+            "tags": meta_info["tags"],
         })
 
     # Sheet 4 Jeongsi Simulator Aggregation (70%컷 우선 + 공란 연도 입학처 80%평균 보완)

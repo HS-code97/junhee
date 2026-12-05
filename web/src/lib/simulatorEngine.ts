@@ -1,4 +1,9 @@
-import type { JeongsiJudgment, SusiJudgment } from '../types';
+import type {
+  HakjongPosition,
+  HighSchoolType,
+  JeongsiJudgment,
+  SusiJudgment,
+} from '../types';
 
 export const G9_TABLE = [
   { grade: 1, start: 0, end: 4, mid: 2.0 },
@@ -76,16 +81,21 @@ export function getEffectiveStudentCumPct(grade5: number, customCumPct: number |
 }
 
 /**
- * 엑셀 Sheet 4 N17:N... 수시 판정 수식 1:1 구현
+ * 수시 · 교과전형 정량 비교 판정
+ * - 1개년 단년도 데이터는 확정 판정(안정/적정) 오인을 막기 위해 '참고(단년도)'로 분리
  */
 export function evaluateSusiJudgment(
   reqCumPct: number | null,
   studentGrade5: number,
   studentCustomPct: number | null,
-  effectiveStudentPct: number
+  effectiveStudentPct: number,
+  yrCnt?: number
 ): SusiJudgment {
   if (reqCumPct === null || Number.isNaN(reqCumPct)) {
     return '참고(컷미공개)';
+  }
+  if (yrCnt === 1) {
+    return '참고(단년도)';
   }
   if (studentCustomPct === null && studentGrade5 < 1.5 && reqCumPct <= 10.0) {
     return '참고(1등급내 경합)';
@@ -96,6 +106,92 @@ export function evaluateSusiJudgment(
   if (diff >= -4.0) return '소신';
   return '상향';
 }
+
+/**
+ * 수시 · 학생부종합전형(학종) 내신 분포 위치 참고 분류
+ * - 학종은 정성평가이므로 '안정/적정/소신/상향' 단정 라벨을 사용하지 않음
+ * - 일반고 학생이 특목·자사고 강세 전형(hsBias === 'high')을 볼 때는
+ *   실제 일반고 합격선이 전체 70%컷보다 높게 형성됨을 반영해 보수적 위치를 안내
+ */
+export function evaluateHakjongPosition(
+  reqCumPct: number | null,
+  studentGrade5: number,
+  studentCustomPct: number | null,
+  effectiveStudentPct: number,
+  yrCnt?: number,
+  hsBias?: 'high' | 'mid' | 'low',
+  highSchoolType: HighSchoolType = 'general'
+): HakjongPosition {
+  if (reqCumPct === null || Number.isNaN(reqCumPct)) {
+    return '참고(컷미공개)';
+  }
+  if (yrCnt === 1) {
+    return '참고(단년도)';
+  }
+  if (studentCustomPct === null && studentGrade5 < 1.5 && reqCumPct <= 10.0) {
+    return '참고(1등급내 경합)';
+  }
+  // 일반고 학생이 특목·자사 강세 전형 조회 시, 체감 컷이 약 4%p(약 0.5등급 이상) 높음을 보수적으로 반영
+  const adjustedReqPct =
+    highSchoolType === 'general' && hsBias === 'high'
+      ? Math.max(1.0, reqCumPct - 4.0)
+      : reqCumPct;
+
+  const diff = adjustedReqPct - effectiveStudentPct;
+  if (diff >= 2.5) return '내신 여유 구간';
+  if (diff >= -2.0) return '70%컷 부근(참고)';
+  return '내신 열세 구간';
+}
+
+/**
+ * 5등급제 → 9등급제 환산의 보간 오차를 감안한 구간(Range) 기반 비교 문구 생성
+ */
+export function formatSusiRangeLabel(diffPct: number | null): {
+  title: string;
+  sub: string;
+  tone: 'good' | 'mid' | 'warn' | 'muted';
+} {
+  if (diffPct === null || Number.isNaN(diffPct)) {
+    return { title: '비교 불가', sub: '컷 미공개', tone: 'muted' };
+  }
+  if (diffPct >= 2.0) {
+    return {
+      title: `여유 (+${diffPct.toFixed(1)}%p)`,
+      sub: '70%컷보다 상위권',
+      tone: 'good',
+    };
+  }
+  if (diffPct >= -1.0) {
+    return {
+      title: '70%컷 유사 구간',
+      sub: `차이 ${diffPct >= 0 ? '+' : ''}${diffPct.toFixed(1)}%p (±1%p 내)`,
+      tone: 'mid',
+    };
+  }
+  return {
+    title: `부족 (${diffPct.toFixed(1)}%p)`,
+    sub: '70%컷보다 하위권',
+    tone: 'warn',
+  };
+}
+
+export const HIGH_SCHOOL_LABELS: Record<HighSchoolType, { label: string; short: string; desc: string }> = {
+  general: {
+    label: '일반고',
+    short: '일반고',
+    desc: '특목·자사 강세 학종에 일반고 체감 보정 경고를 표시합니다',
+  },
+  special: {
+    label: '자사고·외고·국제고',
+    short: '자사·외고',
+    desc: '전체 등록자 70%컷 원수치 기준으로 학종 분포를 표시합니다',
+  },
+  science: {
+    label: '과학고·영재고',
+    short: '과고·영재고',
+    desc: '내신 절대값보다 심화 교육과정·세특 역량 중심으로 참고하세요',
+  },
+};
 
 /**
  * 엑셀 Sheet 4 Z17:Z... 정시 판정 수식 1:1 구현
@@ -179,6 +275,34 @@ export const JUDGMENT_STYLES: Record<
     ring: 'ring-[#D8CEEF]',
     dot: 'bg-[#7F6BBF]',
     shortLabel: '1등급내 경합',
+  },
+  '참고(단년도)': {
+    bg: 'bg-[#F4F3F8]',
+    text: 'text-[#5D5670]',
+    ring: 'ring-[#DCD8E8]',
+    dot: 'bg-[#8E86A3]',
+    shortLabel: '단년도 참고',
+  },
+  '내신 여유 구간': {
+    bg: 'bg-[#E8F6F1]',
+    text: 'text-[#1D6E5C]',
+    ring: 'ring-[#BEE4D7]',
+    dot: 'bg-[#2E9982]',
+    shortLabel: '내신 여유 구간',
+  },
+  '70%컷 부근(참고)': {
+    bg: 'bg-[#EEF4FC]',
+    text: 'text-[#2B5889]',
+    ring: 'ring-[#C7DCF4]',
+    dot: 'bg-[#4C82BE]',
+    shortLabel: '70%컷 부근',
+  },
+  '내신 열세 구간': {
+    bg: 'bg-[#FDF3EE]',
+    text: 'text-[#A04B2D]',
+    ring: 'ring-[#F2D1C2]',
+    dot: 'bg-[#D66E49]',
+    shortLabel: '내신 열세 구간',
   },
   '참고(컷미공개)': {
     bg: 'bg-[#F2F1F6]',

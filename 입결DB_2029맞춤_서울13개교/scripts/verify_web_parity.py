@@ -13,11 +13,24 @@ XLSX_PATH = REPO_ROOT / "입결DB_2029맞춤_서울13개교" / "output" / "수�
 SIM_JSON_PATH = REPO_ROOT / "web" / "public" / "data" / "sim_meta_2029.json"
 
 
-def eval_susi(req_pct, g5, custom_pct, eff_pct):
+def eval_susi(item, g5, custom_pct, eff_pct):
+    if item["t"] == "논술":
+        return "참고(논술·수시DB확인)"
+    req_pct = item["reqPct"]
     if req_pct is None:
         return "참고(컷미공개)"
+    if item.get("yrCnt") == 1:
+        return "참고(단년도)"
     if custom_pct is None and g5 < 1.5 and req_pct <= 10.0:
         return "참고(1등급내 경합)"
+    if item["t"] == "종합":
+        adj_req = max(1.0, req_pct - 4.0) if item.get("hsBias") == "high" else req_pct
+        diff = adj_req - eff_pct
+        if diff >= 2.5:
+            return "내신 여유 구간"
+        if diff >= -2.0:
+            return "70%컷 부근(참고)"
+        return "내신 열세 구간"
     diff = req_pct - eff_pct
     if diff >= 2.0:
         return "안정"
@@ -63,7 +76,7 @@ def main():
         xl_req = ws4.cell(r, 11).value
         xl_judg = ws4.cell(r, 14).value
 
-        web_judg = eval_susi(item["reqPct"], g5, custom_pct, eff_pct)
+        web_judg = eval_susi(item, g5, custom_pct, eff_pct)
         if xl_u != item["u"] or xl_d != item["d"]:
             susi_mismatches.append((r, "key", (xl_u, xl_d), (item["u"], item["d"])))
         elif xl_avg is not None and item["avg"] is not None and abs(float(xl_avg) - item["avg"]) > 1e-4:
