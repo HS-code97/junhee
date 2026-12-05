@@ -22,6 +22,7 @@ import {
 } from '../lib/simulatorEngine';
 
 interface ScoreControlPanelProps {
+  mode: 'susi' | 'jeongsi';
   profile: StudentProfile;
   onApply: (next: StudentProfile) => void;
 }
@@ -30,7 +31,7 @@ const clampGrade5 = (v: number) => Math.round(Math.max(1.0, Math.min(5.0, v)) * 
 const clampCumPct = (v: number) => Math.round(Math.max(0.1, Math.min(100.0, v)) * 10) / 10;
 const clampMockPct = (v: number) => Math.round(Math.max(0.0, Math.min(100.0, v)) * 10) / 10;
 
-export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ profile, onApply }) => {
+export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, profile, onApply }) => {
   const [expanded, setExpanded] = useState(true);
   const [showCalc, setShowCalc] = useState(false);
   const [showConvModal, setShowConvModal] = useState(false);
@@ -197,44 +198,44 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ profile, o
           onClick={() => setExpanded((v) => !v)}
           className="mt-2.5 flex w-full flex-col gap-0.5 text-left text-xs text-[#5F5A70] tabular-nums sm:mt-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2 sm:pl-[50px]"
         >
-          <span>
+          <span className={mode === 'susi' ? 'font-semibold text-[#1F1B2C]' : 'opacity-70'}>
             수시 5등급 내신 <strong className="text-[#6350A8]">{profile.grade5.toFixed(2)}등급</strong>{' '}
             <span className="whitespace-nowrap text-[11px] text-[#7A748A]">(상위 {appliedCum.toFixed(1)}%)</span>
           </span>
           <span className="hidden text-[#D4D1DF] sm:inline">·</span>
-          <span>
+          <span className={mode === 'jeongsi' ? 'font-semibold text-[#1F1B2C]' : 'opacity-70'}>
             정시 모의 백분위 <strong className="text-[#22746A]">{profile.mockPct.toFixed(1)}</strong>
           </span>
         </button>
 
-        {/* Expanded Input Controls — Clean 2-Column Layout (① 수시 내신+상위% 연동 / ② 정시 모의 백분위) */}
+        {/* Expanded Input Controls — Single-mode view matching active tab */}
         {expanded && (
           <form onSubmit={handleApplySubmit} className="mt-4 space-y-3 border-t border-[#EFEFF4] pt-3.5">
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {/* Card 1: ① 수시 — 5등급제 내신 평균 + 종속 연동된 추정 상위 누적(%) */}
+            {mode === 'susi' ? (
+              /* Card 1: 수시 — 5등급제 내신 평균 + 종속 연동된 추정 상위 누적(%) */
               <div className="rounded-2xl bg-[#F6F5FA] p-3.5 ring-1 ring-[#E8E6F0] flex flex-col justify-between gap-2.5">
                 <div>
                   <div className="flex items-center justify-between gap-1.5">
-                    <div className="flex items-center gap-1.5">
-                      <span className="rounded-md bg-[#EAE3FA] px-1.5 py-0.5 text-[10px] font-extrabold text-[#59469B]">
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-lg bg-[#EAE3FA] px-2.5 py-0.5 text-xs font-extrabold text-[#59469B]">
                         수시
                       </span>
-                      <label className="text-xs font-extrabold text-[#1F1B2C]">
-                        ① 5등급제 내신 평균
+                      <label className="text-[13px] font-extrabold text-[#1F1B2C]">
+                        5등급제 내신 평균
                       </label>
                     </div>
-                    <span className="text-[10.5px] font-bold text-[#7A748A] tabular-nums">
+                    <span className="text-[11px] font-bold text-[#7A748A] tabular-nums">
                       1.00~5.00등급
                     </span>
                   </div>
 
                   {/* Primary Grade5 Control */}
-                  <div className="mt-2 flex items-center gap-1.5">
+                  <div className="mt-2.5 flex items-center gap-1.5">
                     <button
                       type="button"
                       aria-label="내신 평균 0.05 감소"
                       onClick={() => applyGrade5Change(parsedG5 - 0.05)}
-                      className="h-9 w-9 shrink-0 rounded-xl bg-white text-sm font-bold text-[#1F1B2C] ring-1 ring-[#DFDDE8] transition hover:bg-[#EFEFF4] active:scale-95"
+                      className="cursor-pointer h-9 w-9 shrink-0 rounded-xl bg-[#D45D92] text-base font-extrabold text-white shadow-xs transition hover:bg-[#BE4B7E] active:scale-95"
                     >
                       -
                     </button>
@@ -254,7 +255,7 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ profile, o
                       type="button"
                       aria-label="내신 평균 0.05 증가"
                       onClick={() => applyGrade5Change(parsedG5 + 0.05)}
-                      className="h-9 w-9 shrink-0 rounded-xl bg-white text-sm font-bold text-[#1F1B2C] ring-1 ring-[#DFDDE8] transition hover:bg-[#EFEFF4] active:scale-95"
+                      className="cursor-pointer h-9 w-9 shrink-0 rounded-xl bg-[#D45D92] text-base font-extrabold text-white shadow-xs transition hover:bg-[#BE4B7E] active:scale-95"
                     >
                       +
                     </button>
@@ -275,7 +276,7 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ profile, o
                         type="button"
                         aria-label="상위 누적 0.5% 감소"
                         onClick={() => applyCumPctChange(parsedCum - 0.5)}
-                        className="h-7 w-7 shrink-0 rounded-lg bg-[#F3F2F7] text-xs font-bold text-[#1F1B2C] transition hover:bg-[#EAE8F2] active:scale-95"
+                        className="cursor-pointer h-7 w-7 shrink-0 rounded-lg bg-[#D45D92] text-sm font-extrabold text-white shadow-xs transition hover:bg-[#BE4B7E] active:scale-95"
                       >
                         -
                       </button>
@@ -295,7 +296,7 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ profile, o
                         type="button"
                         aria-label="상위 누적 0.5% 증가"
                         onClick={() => applyCumPctChange(parsedCum + 0.5)}
-                        className="h-7 w-7 shrink-0 rounded-lg bg-[#F3F2F7] text-xs font-bold text-[#1F1B2C] transition hover:bg-[#EAE8F2] active:scale-95"
+                        className="cursor-pointer h-7 w-7 shrink-0 rounded-lg bg-[#D45D92] text-sm font-extrabold text-white shadow-xs transition hover:bg-[#BE4B7E] active:scale-95"
                       >
                         +
                       </button>
@@ -320,30 +321,30 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ profile, o
                   </div>
                 </div>
               </div>
-
-              {/* Card 2: ② 정시 — 모의고사 국수탐 백분위 */}
+            ) : (
+              /* Card 2: 정시 — 모의고사 국수탐 백분위 */
               <div className="rounded-2xl bg-[#F6F5FA] p-3.5 ring-1 ring-[#E8E6F0] flex flex-col justify-between gap-2.5">
                 <div>
                   <div className="flex items-center justify-between gap-1.5">
-                    <div className="flex items-center gap-1.5">
-                      <span className="rounded-md bg-[#DFF2EE] px-1.5 py-0.5 text-[10px] font-extrabold text-[#22746A]">
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-lg bg-[#DFF2EE] px-2.5 py-0.5 text-xs font-extrabold text-[#22746A]">
                         정시
                       </span>
-                      <label className="text-xs font-extrabold text-[#1F1B2C]">
-                        ② 모의 국수탐 백분위
+                      <label className="text-[13px] font-extrabold text-[#1F1B2C]">
+                        모의 국수탐 백분위
                       </label>
                     </div>
-                    <span className="text-[10.5px] font-bold text-[#22746A] tabular-nums">
+                    <span className="text-[11px] font-bold text-[#22746A] tabular-nums">
                       0~100 (높을수록 상위)
                     </span>
                   </div>
 
-                  <div className="mt-2 flex items-center gap-1.5">
+                  <div className="mt-2.5 flex items-center gap-1.5">
                     <button
                       type="button"
                       aria-label="모의 백분위 0.5 감소"
                       onClick={() => stepMockPct(-0.5)}
-                      className="h-9 w-9 shrink-0 rounded-xl bg-white text-sm font-bold text-[#1F1B2C] ring-1 ring-[#DFDDE8] transition hover:bg-[#EFEFF4] active:scale-95"
+                      className="cursor-pointer h-9 w-9 shrink-0 rounded-xl bg-[#D45D92] text-base font-extrabold text-white shadow-xs transition hover:bg-[#BE4B7E] active:scale-95"
                     >
                       -
                     </button>
@@ -363,7 +364,7 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ profile, o
                       type="button"
                       aria-label="모의 백분위 0.5 증가"
                       onClick={() => stepMockPct(0.5)}
-                      className="h-9 w-9 shrink-0 rounded-xl bg-white text-sm font-bold text-[#1F1B2C] ring-1 ring-[#DFDDE8] transition hover:bg-[#EFEFF4] active:scale-95"
+                      className="cursor-pointer h-9 w-9 shrink-0 rounded-xl bg-[#D45D92] text-base font-extrabold text-white shadow-xs transition hover:bg-[#BE4B7E] active:scale-95"
                     >
                       +
                     </button>
@@ -375,10 +376,10 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ profile, o
                   <strong className="text-[#1F1B2C]">국수탐 평균 백분위 70%컷</strong>과 내 모의고사 백분위를 비교합니다.
                 </div>
               </div>
-            </div>
+            )}
 
             {/* Optional Z-Score Top % Helper */}
-            {showCalc && (
+            {showCalc && mode === 'susi' && (
               <div className="rounded-2xl bg-[#F6F5FA] p-3.5 ring-1 ring-[#DFDDE8] animate-pop-in">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-extrabold text-[#1F1B2C] flex items-center gap-1.5">
@@ -456,7 +457,7 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ profile, o
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between pt-0.5">
               <div className="flex items-center gap-2 text-[11.5px] text-[#5F5A70]">
                 <span>
-                  수시·정시 성적을 조정한 뒤 <strong className="text-[#1F1B2C]">조회 버튼</strong>을 누르면 아래 판정이 갱신됩니다.
+                  성적을 조정한 뒤 <strong className="text-[#1F1B2C]">조회 버튼</strong>을 누르면 아래 판정이 갱신됩니다.
                 </span>
               </div>
 

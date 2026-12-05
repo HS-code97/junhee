@@ -289,12 +289,69 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
           </div>
         </div>
         <p className="mt-1 text-xs font-medium text-[#4E4766]">
-          아래 수시·정시 2개 성적을 입력하고 <strong>[맞춤 판정 조회하기]</strong>를 누르면 안정·적정·소신·상향 결과를 바로 확인할 수 있어요.
+          원하는 전형(수시 · 정시)을 선택한 뒤 성적을 입력하고 <strong>[맞춤 판정 조회하기]</strong>를 누르면 안정·적정·소신·상향 결과를 바로 확인할 수 있어요.
         </p>
       </div>
 
-      {/* 1. Student Score Input Card */}
-      <ScoreControlPanel profile={profile} onApply={handleApplyProfile} />
+      {/* 1. Mode Switcher — High-contrast interactive segmented control */}
+      <div className="rounded-[20px] bg-[#EAE8F2] p-1.5 ring-1 ring-[#DFDCEB]">
+        <div className="grid grid-cols-2 gap-1.5" role="tablist" aria-label="전형 선택">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'susi'}
+            onClick={() => {
+              setMode('susi');
+              setJudgmentFilter('전체');
+              resetPage();
+            }}
+            className={`cursor-pointer flex items-center justify-center gap-1.5 rounded-[14px] py-2.5 px-3 text-sm font-extrabold transition active:scale-[0.98] ${
+              mode === 'susi'
+                ? 'bg-[#1F1B2C] text-white shadow-sm ring-1 ring-[#1F1B2C]'
+                : 'bg-white text-[#494459] ring-1 ring-[#DCD9E8] shadow-2xs hover:bg-[#F8F7FC] hover:text-[#1F1B2C]'
+            }`}
+          >
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#9B88D8]" />
+            <span>수시 맞춤 판정</span>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                mode === 'susi' ? 'bg-white/20 text-white' : 'bg-[#F2F1F7] text-[#5F5A70]'
+              }`}
+            >
+              {susiSim.length.toLocaleString()}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'jeongsi'}
+            onClick={() => {
+              setMode('jeongsi');
+              if (judgmentFilter === '참고(1등급내 경합)') setJudgmentFilter('전체');
+              resetPage();
+            }}
+            className={`cursor-pointer flex items-center justify-center gap-1.5 rounded-[14px] py-2.5 px-3 text-sm font-extrabold transition active:scale-[0.98] ${
+              mode === 'jeongsi'
+                ? 'bg-[#1F1B2C] text-white shadow-sm ring-1 ring-[#1F1B2C]'
+                : 'bg-white text-[#494459] ring-1 ring-[#DCD9E8] shadow-2xs hover:bg-[#F8F7FC] hover:text-[#1F1B2C]'
+            }`}
+          >
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#3BA395]" />
+            <span>정시 맞춤 판정</span>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                mode === 'jeongsi' ? 'bg-white/20 text-white' : 'bg-[#F2F1F7] text-[#5F5A70]'
+              }`}
+            >
+              {jeongsiSim.length.toLocaleString()}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {/* 2. Student Score Input Card */}
+      <ScoreControlPanel mode={mode} profile={profile} onApply={handleApplyProfile} />
 
       {/* Lookup Confirmation Banner — Flat solid rose tint */}
       {appliedBanner && (
@@ -317,62 +374,9 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
         </div>
       )}
 
-      {/* 2. Mode Switcher — High-contrast solid active tab */}
-      <div
-        ref={resultAnchorRef}
-        className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#EAE8F2] p-1.5"
-      >
-        <button
-          type="button"
-          onClick={() => {
-            setMode('susi');
-            setJudgmentFilter('전체');
-            resetPage();
-          }}
-          className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-extrabold transition ${
-            mode === 'susi'
-              ? 'bg-[#1F1B2C] text-white shadow-xs'
-              : 'text-[#5F5A70] hover:text-[#1F1B2C]'
-          }`}
-        >
-          <span className="h-2 w-2 rounded-full bg-[#9B88D8]" />
-          수시 맞춤 판정
-          <span
-            className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
-              mode === 'susi' ? 'bg-white/20 text-white' : 'bg-white text-[#5F5A70]'
-            }`}
-          >
-            {susiSim.length.toLocaleString()}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setMode('jeongsi');
-            if (judgmentFilter === '참고(1등급내 경합)') setJudgmentFilter('전체');
-            resetPage();
-          }}
-          className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-extrabold transition ${
-            mode === 'jeongsi'
-              ? 'bg-[#1F1B2C] text-white shadow-xs'
-              : 'text-[#5F5A70] hover:text-[#1F1B2C]'
-          }`}
-        >
-          <span className="h-2 w-2 rounded-full bg-[#3BA395]" />
-          정시 맞춤 판정
-          <span
-            className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
-              mode === 'jeongsi' ? 'bg-white/20 text-white' : 'bg-white text-[#5F5A70]'
-            }`}
-          >
-            {jeongsiSim.length.toLocaleString()}
-          </span>
-        </button>
-      </div>
-
       {/* Susi / Jeongsi Guide Strip — Calm flat neutral */}
-      {mode === 'susi' ? (
+      <div ref={resultAnchorRef}>
+        {mode === 'susi' ? (
         <div className="flex items-start gap-2.5 rounded-2xl bg-white px-4 py-2.5 text-xs leading-relaxed text-[#494459] ring-1 ring-[#E6E4EE]">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#6350A8]" />
           <div>
@@ -390,6 +394,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
           </div>
         </div>
       )}
+      </div>
 
       {/* 3. Filter & Search Box */}
       <div
