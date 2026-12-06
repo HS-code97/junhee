@@ -20,6 +20,7 @@ import {
   estimateTopPctFromZScore,
   getEffectiveStudentCumPct,
   grade5ToCumPct,
+  normalizeHighSchoolType,
 } from '../lib/simulatorEngine';
 
 interface ScoreControlPanelProps {
@@ -76,7 +77,9 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
   const [g5Text, setG5Text] = useState(profile.grade5.toFixed(2));
   const [cumText, setCumText] = useState(appliedCum.toFixed(1));
   const [mockText, setMockText] = useState(profile.mockPct.toFixed(1));
-  const [hsType, setHsType] = useState<HighSchoolType>(profile.highSchoolType ?? 'general');
+  const [hsType, setHsType] = useState<HighSchoolType>(
+    normalizeHighSchoolType(profile.highSchoolType)
+  );
 
   // Sync draft when external profile changes
   useEffect(() => {
@@ -84,7 +87,7 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
     setG5Text(profile.grade5.toFixed(2));
     setCumText(nextCum.toFixed(1));
     setMockText(profile.mockPct.toFixed(1));
-    setHsType(profile.highSchoolType ?? 'general');
+    setHsType(normalizeHighSchoolType(profile.highSchoolType));
   }, [profile]);
 
   const parsedG5 = (() => {
@@ -376,8 +379,8 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
                         ({mode === 'hakjong' ? '학종 보정 안내 적용' : '학종 참고용'})
                       </span>
                     </span>
-                    <div className="flex items-center gap-1">
-                      {(['general', 'special', 'science'] as HighSchoolType[]).map((t) => {
+                    <div className="flex flex-wrap items-center gap-1">
+                      {(['general', 'jasago', 'foreign', 'science'] as HighSchoolType[]).map((t) => {
                         const active = hsType === t;
                         return (
                           <button
@@ -396,7 +399,10 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
                       })}
                     </div>
                   </div>
-                  <p className="mt-1 text-[10px] text-[#6E6880]">
+                  <p className="mt-1.5 text-[10.5px] font-bold text-[#494459]">
+                    전략 핵심: {HIGH_SCHOOL_LABELS[hsType].strategyTip}
+                  </p>
+                  <p className="mt-0.5 text-[10px] text-[#6E6880]">
                     {HIGH_SCHOOL_LABELS[hsType].desc}
                   </p>
                 </div>

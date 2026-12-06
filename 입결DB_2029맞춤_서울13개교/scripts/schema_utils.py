@@ -416,3 +416,215 @@ def save_extra_csv(rows: List[Dict[str, Any]]) -> Path:
         for r in sorted_rows:
             writer.writerow({c: ("" if r.get(c) is None else r.get(c)) for c in UNIV_EXTRA_COLUMNS})
     return out_path
+
+
+# ---------------------------------------------------------------------------
+# SSOT: 고교유형 공시 요약 로더 및 수시 메타(hsBias, genAdjPct, eligFlag) 추론
+# ---------------------------------------------------------------------------
+
+LANG_DEPT_KEYWORDS = (
+    "중어", "중국", "영어", "불어", "프랑스", "독어", "독일", "노어", "러시아",
+    "서어", "스페인", "일어", "일본", "아랍", "외국어", "국제학", "국제통상", "어문",
+)
+
+
+def load_hs_type_summary() -> Dict[str, Any]:
+    """Load intermediate/hs_type_summary.json produced by parse_academyinfo_hs.py."""
+    p = INTERMEDIATE_DIR / "hs_type_summary.json"
+    if p.exists():
+        return json.loads(p.read_text(encoding="utf-8"))
+    return {"years": [], "sourceLabel": "", "byUniv": {}}
+
+
+def normalize_susi_adm(u: str, adm: Any) -> str:
+    """연도별 표기/구분자 차이로 3개년 추적이 끊긴 동일 전형명을 정규화합니다."""
+    s = str(adm).strip()
+    if s.lower() == "nan":
+        return ""
+    if u == "고려대":
+        s = s.replace("학생부교과-", "학생부교과:")
+        s = s.replace("학생부종합-", "학생부종합:")
+    elif u == "중앙대":
+        mapping = {
+            "학생부교과(지역균형)": "학생부교과(지역균형전형)",
+            "학생부종합(CAU융합형인재)": "학생부종합(CAU융합형인재전형)",
+            "학생부종합(CAU탐구형인재)": "학생부종합(CAU탐구형인재전형)",
+        }
+        s = mapping.get(s, s)
+    elif u == "한국외대":
+        mapping = {
+            "학생부종합(학생부종합전형(면접형))": "학생부종합(면접형)",
+            "학생부종합(학생부종합전형(서류형))": "학생부종합(서류형)",
+        }
+        s = mapping.get(s, s)
+    elif u == "서울과기대":
+        mapping = {
+            "고교추천전형": "학생부교과(고교추천전형)",
+            "학교생활우수자전형": "학생부종합(학교생활우수자전형)",
+        }
+        s = mapping.get(s, s)
+    return s
+
+
+def compute_susi_cut_gaps(df_susi: Any) -> Dict[Tuple[str, str, str], Optional[float]]:
+    """
+    (대학명, 정규화 세부전형명, 표준모집단위명) 별 c50/c70 모두 존재하는 연도들의 평균 (c70 - c50) 계산.
+    """
+    from collections import defaultdict
+
+    c50_map: Dict[Tuple[str, str, str, int], List[float]] = defaultdict(list)
+    c70_map: Dict[Tuple[str, str, str, int], List[float]] = defaultdict(list)
+
+    for _, row in df_susi.iterrows():
+        u = clean_str(row.get("대학명", ""))
+        adm = normalize_susi_adm(u, row.get("세부전형명", ""))
+        sd = clean_str(row.get("표준모집단위명(3개년추적용)", ""))
+        yr = parse_int(row.get("학년도"))
+        if not yr:
+            continue
+        c50 = parse_float(row.get("최종등록자_50%컷(9등급)"))
+        c70 = parse_float(row.get("최종등록자_70%컷(9등급)"))
+        if c50 is not None and c50 > 0:
+            c50_map[(u, adm, sd, yr)].append(c50)
+        if c70 is not None and c70 > 0:
+            c70_map[(u, adm, sd, yr)].append(c70)
+
+    all_keys = {(k[0], k[1], k[2]) for k in c70_map.keys()}
+    gaps: Dict[Tuple[str, str, str], Optional[float]] = {}
+    for k_base in all_keys:
+        yr_diffs: List[float] = []
+        for yr in (2024, 2025, 2026):
+            a50 = c50_map.get((*k_base, yr))
+            a70 = c70_map.get((*k_base, yr))
+            if a50 and a70:
+                m50 = sum(a50) / len(a50)
+                m70 = sum(a70) / len(a70)
+                if m50 > 0 and m70 >= m50:
+                    yr_diffs.append(m70 - m50)
+        gaps[k_base] = round(sum(yr_diffs) / len(yr_diffs), 2) if yr_diffs else None
+    return gaps
+
+
+def infer_susi_meta_v2(
+    u: str,
+    t: str,
+    adm: str,
+    dept: str,
+    non_gen_core_pct: Optional[float] = None,
+    cut_gap: Optional[float] = None,
+) -> Dict[str, Any]:
+    """
+    단일 진실 공급원(SSOT) 수시 메타 추론기.
+    - 대학알리미 실측 핵심 비일반고 비율(non_gen_core_pct) + 학과별 분포폭(cut_gap) + 전형 특성을 결합해
+      hsBias('high'|'mid'|'low'), genAdjPct(0.0|1.5|3.0|4.5), eligFlag, csatMin, interview, tags를 산출.
+    """
+    a = str(adm).replace(" ", "")
+    is_lang_dept = any(k in str(dept) for k in LANG_DEPT_KEYWORDS)
+
+    # 1. 수능 최저학력기준 적용 여부
+    has_csat_min = False
+    if t == "교과":
+        if (
+            (u == "건국대" and "지역균형" in a)
+            or (u == "동국대" and "학교장추천" in a)
+            or (u == "이화여대" and "고교추천" in a)
+        ):
+            has_csat_min = False
+        else:
+            has_csat_min = True
+    elif t == "종합":
+        if (
+            (u == "서울대" and "지역균형" in a)
+            or (u == "연세대" and "활동우수" in a)
+            or (u == "고려대" and "학업우수" in a)
+            or (u == "이화여대" and "미래인재" in a and "면접" not in a)
+            or (u == "홍익대" and "학교생활우수자" in a)
+        ):
+            has_csat_min = True
+
+    # 2. 면접 평가 유무
+    has_interview = False
+    if t == "종합":
+        if "서류형" in a or "학업우수" in a or "융합형" in a or "탐구형" in a or "학교생활우수자" in a:
+            has_interview = False
+        elif any(
+            k in a
+            for k in (
+                "면접", "활동우수", "계열적합", "자기추천", "네오르네상스",
+                "DoDream", "프런티어", "일반전형", "지역균형", "과학인재", "사이버국방",
+            )
+        ):
+            has_interview = True
+    elif t == "교과":
+        if (u == "이화여대" and "고교추천" in a) or (u == "연세대" and "추천형" in a):
+            has_interview = True
+
+    # 3. 명시적 최상위 특목·자사 강세 전형 & 4단계 실측 보정(genAdjPct)
+    is_explicit_high = (
+        (u == "서울대" and "일반" in a)
+        or (u == "연세대" and ("활동우수" in a or "국제형" in a))
+        or (u == "고려대" and ("계열적합" in a or "사이버국방" in a))
+        or (u == "성균관대" and "과학인재" in a)
+        or (
+            is_lang_dept
+            and u in {"서울대", "연세대", "고려대", "서강대", "성균관대", "한양대", "한국외대", "이화여대"}
+        )
+    )
+
+    non_gen = float(non_gen_core_pct) if non_gen_core_pct is not None else 15.0
+    wide_gap = cut_gap is not None and cut_gap >= 0.45
+
+    if t != "종합":
+        high_school_bias = "low"
+        gen_adj_pct = 0.0
+    elif (is_explicit_high and non_gen >= 30.0) or (non_gen >= 35.0 and (not has_csat_min or wide_gap)):
+        high_school_bias = "high"
+        gen_adj_pct = 4.5
+    elif is_explicit_high or (22.0 <= non_gen < 35.0 and (not has_csat_min or has_interview or wide_gap)):
+        high_school_bias = "high"
+        gen_adj_pct = 3.0
+    elif non_gen >= 15.0 and wide_gap:
+        high_school_bias = "mid"
+        gen_adj_pct = 1.5
+    else:
+        high_school_bias = "mid" if non_gen >= 10.0 else "low"
+        gen_adj_pct = 0.0
+
+    # 4. 지원자격 제한 플래그 (eligFlag)
+    is_regional = any(
+        k in a for k in ("지역인재", "강원인재", "강원교육인재", "광주인재", "전남인재", "교과지역")
+    )
+    if u == "서울대" and "지역균형" in a and t == "종합":
+        elig_flag: Optional[str] = "general_only_2028"
+    elif is_regional:
+        elig_flag = "regional_only"
+    else:
+        elig_flag = None
+
+    # 5. 교과+서류 정성평가 혼합 여부
+    has_holistic_in_gyogwa = t == "교과" and u in {"고려대", "건국대", "경희대", "동국대", "성균관대"}
+
+    tags: List[str] = []
+    if elig_flag == "general_only_2028":
+        tags.append("2028 일반고전용")
+    elif is_regional:
+        tags.append("지역인재")
+    if high_school_bias == "high":
+        tags.append("특목·자사 강세")
+    if has_holistic_in_gyogwa:
+        tags.append("교과+서류")
+    if has_csat_min:
+        tags.append("수능최저")
+    elif t == "종합":
+        tags.append("수능최저 없음")
+    if has_interview:
+        tags.append("면접")
+
+    return {
+        "hsBias": high_school_bias,
+        "genAdjPct": gen_adj_pct,
+        "eligFlag": elig_flag,
+        "csatMin": has_csat_min,
+        "interview": has_interview,
+        "tags": tags[:3],
+    }

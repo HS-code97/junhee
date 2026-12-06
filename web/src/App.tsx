@@ -29,6 +29,7 @@ import {
   EXCEL_DOWNLOAD_FILENAME,
   EXCEL_DOWNLOAD_URL,
   grade5ToCumPct,
+  normalizeHighSchoolType,
 } from './lib/simulatorEngine';
 
 const STORAGE_PROFILE_KEY = 'admissions2029_profile_v2';
@@ -49,6 +50,7 @@ export const App: React.FC = () => {
       const saved = localStorage.getItem(STORAGE_PROFILE_KEY);
       if (saved) {
         const parsed = { ...DEFAULT_PROFILE, ...JSON.parse(saved) } as StudentProfile;
+        parsed.highSchoolType = normalizeHighSchoolType(parsed.highSchoolType);
         if (parsed.customCumPct === null || Number.isNaN(parsed.customCumPct)) {
           parsed.customCumPct = Math.round(grade5ToCumPct(parsed.grade5) * 10) / 10;
         }
@@ -160,6 +162,14 @@ export const App: React.FC = () => {
         const filteredDashboard = json.dashboard.filter((r) => !excluded.has(r.univ));
         const filteredReform = json.reform2028.filter((r) => !excluded.has(r.대학명));
         const filteredUnivs = json.meta.universities.filter((u) => !excluded.has(u));
+        const filteredHsStats = json.hsStats
+          ? {
+              ...json.hsStats,
+              byUniv: Object.fromEntries(
+                Object.entries(json.hsStats.byUniv).filter(([u]) => !excluded.has(u))
+              ),
+            }
+          : undefined;
         const totalSusi = filteredDashboard.reduce((acc, d) => acc + d.sTotal, 0);
         const totalJeongsi = filteredDashboard.reduce((acc, d) => acc + d.jTotal, 0);
         setSimData({
@@ -174,6 +184,7 @@ export const App: React.FC = () => {
             totalJeongsi,
             totalRecords: totalSusi + totalJeongsi,
           },
+          hsStats: filteredHsStats,
           dashboard: filteredDashboard,
           reform2028: filteredReform,
           susiSim: filteredSusiSim,
@@ -320,6 +331,7 @@ export const App: React.FC = () => {
             susiSim={simData.susiSim}
             jeongsiSim={simData.jeongsiSim}
             profile={profile}
+            hsStats={simData.hsStats}
             onChangeProfile={handleChangeProfile}
             favorites={favorites}
             onToggleFavorite={handleToggleFavorite}
@@ -353,6 +365,7 @@ export const App: React.FC = () => {
             dashboard={simData.dashboard}
             collectionLog={collectionLog}
             univExtra={univExtra}
+            hsStats={simData.hsStats}
             totalSusi={simData.meta.totalSusi}
             totalJeongsi={simData.meta.totalJeongsi}
             totalExtra={simData.meta.totalExtra}
@@ -389,7 +402,7 @@ export const App: React.FC = () => {
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#E6F5F2] px-3.5 py-2 text-xs font-extrabold text-[#1E6F64] ring-1 ring-[#C3E6DF] hover:bg-[#D6EFEA] transition"
             >
               <Download className="h-3.5 w-3.5 text-[#22746A]" />
-              원본 7시트 엑셀 파일({EXCEL_DOWNLOAD_FILENAME}) 내려받기
+              원본 8시트 엑셀 파일({EXCEL_DOWNLOAD_FILENAME}) 내려받기
             </a>
           </div>
         </footer>
@@ -415,6 +428,8 @@ export const App: React.FC = () => {
         rawLoading={detailTarget?.mode === 'susi' ? susiLoading : jeongsiLoading}
         reformItem={detailTarget ? reformMap.get(detailTarget.univ) : undefined}
         univExtra={univExtra}
+        hsStat={detailTarget ? simData?.hsStats?.byUniv[detailTarget.univ] : undefined}
+        hsType={profile.highSchoolType}
         isFav={detailFavKey ? favorites.has(detailFavKey) : false}
         onToggleFav={() => {
           if (detailFavKey) handleToggleFavorite(detailFavKey);

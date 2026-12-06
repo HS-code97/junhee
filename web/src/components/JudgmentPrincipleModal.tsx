@@ -99,7 +99,7 @@ export const JudgmentPrincipleModal: React.FC<JudgmentPrincipleModalProps> = ({
                   ② 학종 70%컷은 고교유형 혼재
                 </div>
                 <p className="mt-1 text-[11px] text-[#5F5A70]">
-                  연세대 활동우수형(어문)·고려대 계열적합형 등은 <strong>외고·국제고·자사고</strong> 합격자 비중이 높아 전체 70%컷이 낮게 보입니다. 일반고 선택 시 자동 경고와 보수적 기준을 적용합니다.
+                  서울대 일반전형·연세대 활동우수형·고려대 계열적합형 등은 <strong>자사고·외고·과고·영재고</strong> 합격자 비중이 높아 전체 70%컷이 낮게 보입니다. <strong>대학알리미 4-자 실측 비율 + 50↔70컷 분포폭</strong>으로 일반고에 최대 -4.5%p 차등 보정을 적용합니다.
                 </p>
               </div>
               <div className="rounded-2xl bg-[#F6F5FA] p-3 ring-1 ring-[#E8E6F0]">
@@ -159,9 +159,9 @@ export const JudgmentPrincipleModal: React.FC<JudgmentPrincipleModalProps> = ({
                       </div>
                     </td>
                     <td className="px-3 py-2.5 text-[#5F5A70]">
-                      내신 숫자만으로 합격을 단정하지 않고 <strong>분포 위치만 참고</strong>
-                      <br />• <strong>일반고</strong> 선택 + 특목·자사 강세 전형(연세대 활동우수·고려대 계열적합·어문 등)은 체감컷 4%p 보수 보정 + 경고 배지 노출
-                      <br />• 바텀시트에서 <strong>학종 자가진단 체크리스트</strong> 제공
+                      내신 숫자만으로 합격을 단정하지 않고 <strong>고교유형 4분류 맞춤 해석</strong> 제공
+                      <br />• <strong>3중 실증 보정(일반고):</strong> 대학알리미 실측 자사·특목·영재 비율(15/22/30/35%↑)과 50↔70컷 분포폭(0.45↑)에 따라 <strong>0 / -1.5 / -3.0 / -4.5%p</strong> 차등 적용
+                      <br />• <strong>자사고·외고·과고:</strong> 임의 추정 컷 생성 없이 원수치 + <strong>2028 서울대 지균 지원배제·외고 자연계 교차·과고 의약학 주의</strong> 및 맞춤 체크리스트 제공
                     </td>
                   </tr>
                   <tr>

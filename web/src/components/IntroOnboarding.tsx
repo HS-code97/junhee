@@ -277,7 +277,7 @@ export const IntroOnboarding: React.FC<IntroOnboardingProps> = ({
                   <li className="flex items-start gap-2">
                     <span className="mt-0.5 font-bold text-[#1F1B2C]">•</span>
                     <span>
-                      <strong className="text-[#1F1B2C]">수시·정시 DB &amp; 원본 엑셀:</strong> 대학교 드롭다운 필터로 빠르게 검색하고 7시트 원본 엑셀도 내려받을 수 있어요.
+                      <strong className="text-[#1F1B2C]">수시·정시 DB &amp; 원본 엑셀:</strong> 대학교 드롭다운 필터로 빠르게 검색하고 8시트 원본 엑셀도 내려받을 수 있어요.
                     </span>
                   </li>
                 </ul>

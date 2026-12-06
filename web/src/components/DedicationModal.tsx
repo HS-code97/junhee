@@ -68,7 +68,7 @@ export const DedicationModal: React.FC<DedicationModalProps> = ({ open, onClose 
             className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#1F1B2C] py-3.5 text-sm font-bold text-white transition hover:bg-[#312B44] active:scale-[0.99]"
           >
             <Download className="h-4 w-4" />
-            원본 7시트 통합 엑셀(.xlsx) 내려받기
+            원본 8시트 통합 엑셀(.xlsx) 내려받기
           </a>
           <button
             type="button"

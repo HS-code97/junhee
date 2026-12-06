@@ -26,6 +26,12 @@ from schema_utils import (
     UNIV_FULL_NAMES,
     INTERMEDIATE_DIR,
     OUTPUT_DIR,
+    load_hs_type_summary,
+    normalize_susi_adm,
+    normalize_dept,
+    compute_susi_cut_gaps,
+    infer_susi_meta_v2,
+    parse_float,
 )
 from build_excel import load_all_checkpoints
 
@@ -63,122 +69,9 @@ def clean_text(val: Any) -> str:
     return "" if s.lower() == "nan" else s
 
 
-def normalize_susi_adm(u: str, adm: str) -> str:
-    """연도별 표기/구분자 차이로 3개년 추적이 끊긴 동일 전형명을 정규화합니다."""
-    s = adm.strip()
-    if u == "고려대":
-        # 2024년 '-' 표기와 2025~2026년 ':' 표기 통일
-        s = s.replace("학생부교과-", "학생부교과:")
-        s = s.replace("학생부종합-", "학생부종합:")
-    elif u == "중앙대":
-        # '전형' 접미사 유무 통일
-        mapping = {
-            "학생부교과(지역균형)": "학생부교과(지역균형전형)",
-            "학생부종합(CAU융합형인재)": "학생부종합(CAU융합형인재전형)",
-            "학생부종합(CAU탐구형인재)": "학생부종합(CAU탐구형인재전형)",
-        }
-        s = mapping.get(s, s)
-    elif u == "한국외대":
-        mapping = {
-            "학생부종합(학생부종합전형(면접형))": "학생부종합(면접형)",
-            "학생부종합(학생부종합전형(서류형))": "학생부종합(서류형)",
-        }
-        s = mapping.get(s, s)
-    elif u == "서울과기대":
-        mapping = {
-            "고교추천전형": "학생부교과(고교추천전형)",
-            "학교생활우수자전형": "학생부종합(학교생활우수자전형)",
-        }
-        s = mapping.get(s, s)
-    return s
-
-
-_LANG_DEPT_KEYWORDS = (
-    "중어", "중국", "영어", "불어", "프랑스", "독어", "독일", "노어", "러시아",
-    "서어", "스페인", "일어", "일본", "아랍", "외국어", "국제학", "국제통상", "어문",
-)
-
-
-def infer_susi_meta(u: str, t: str, adm: str, dept: str) -> Dict[str, Any]:
-    """전형·대학·학과 특성에 따른 고교유형 편차 및 전형요소 메타데이터 추론."""
-    a = adm.replace(" ", "")
-    is_lang_dept = any(k in dept for k in _LANG_DEPT_KEYWORDS)
-
-    high_school_bias = "low"
-    if t == "종합":
-        if (
-            (u == "서울대" and "일반" in a)
-            or (u == "연세대" and ("활동우수" in a or "국제형" in a))
-            or (u == "고려대" and ("계열적합" in a or "사이버국방" in a))
-            or (u == "성균관대" and "과학인재" in a)
-            or (is_lang_dept and u in {"서울대", "연세대", "고려대", "서강대", "성균관대", "한양대", "한국외대"})
-        ):
-            high_school_bias = "high"
-        else:
-            high_school_bias = "mid"
-
-    # 수능 최저학력기준 적용 여부 (주요 전형 기준)
-    has_csat_min = False
-    if t == "교과":
-        # 수능최저 미적용 교과전형 예외
-        if (
-            (u == "건국대" and "지역균형" in a)
-            or (u == "동국대" and "학교장추천" in a)
-            or (u == "이화여대" and "고교추천" in a)
-        ):
-            has_csat_min = False
-        else:
-            has_csat_min = True
-    elif t == "종합":
-        if (
-            (u == "서울대" and "지역균형" in a)
-            or (u == "연세대" and "활동우수" in a)
-            or (u == "고려대" and "학업우수" in a)
-            or (u == "이화여대" and "미래인재" in a and "면접" not in a)
-            or (u == "홍익대" and "학교생활우수자" in a)
-        ):
-            has_csat_min = True
-
-    # 면접 평가 유무
-    has_interview = False
-    if t == "종합":
-        if "서류형" in a or "학업우수" in a or "융합형" in a or "탐구형" in a or "학교생활우수자" in a:
-            has_interview = False
-        elif any(
-            k in a
-            for k in (
-                "면접", "활동우수", "계열적합", "자기추천", "네오르네상스",
-                "DoDream", "프런티어", "일반전형", "지역균형", "과학인재", "사이버국방",
-            )
-        ):
-            has_interview = True
-    elif t == "교과":
-        if (u == "이화여대" and "고교추천" in a) or (u == "연세대" and "추천형" in a):
-            has_interview = True
-
-    # 교과+서류 정성평가 혼합 여부
-    has_holistic_in_gyogwa = t == "교과" and u in {"고려대", "건국대", "경희대", "동국대", "성균관대"}
-
-    tags: List[str] = []
-    if any(k in a for k in ("지역인재", "강원인재", "강원교육인재", "광주인재", "전남인재", "교과지역")):
-        tags.append("지역인재")
-    if high_school_bias == "high":
-        tags.append("특목·자사 강세")
-    if has_holistic_in_gyogwa:
-        tags.append("교과+서류")
-    if has_csat_min:
-        tags.append("수능최저")
-    elif t == "종합":
-        tags.append("수능최저 없음")
-    if has_interview:
-        tags.append("면접")
-
-    return {
-        "hsBias": high_school_bias,
-        "csatMin": has_csat_min,
-        "interview": has_interview,
-        "tags": tags[:3],
-    }
+# ---------------------------------------------------------------------------
+# SSOT Helpers: normalize_susi_adm / infer_susi_meta_v2 imported from schema_utils
+# ---------------------------------------------------------------------------
 
 
 def g9_to_cum_pct(avg_cut: Optional[float]) -> Optional[float]:
@@ -422,6 +315,28 @@ def main():
             susi_quota26_map[k_base] = r["quota"]
             susi_rate26_map[k_base] = r["rate"]
 
+    hs_summary = load_hs_type_summary()
+    hs_by_univ = hs_summary.get("byUniv", {})
+    cut_gaps = compute_susi_cut_gaps(df_susi)
+
+    # univ_extra 등급표준편차 매핑 (최신 연도 우선)
+    grade_std_with_yr: Dict[tuple, tuple] = {}
+    if not df_extra.empty:
+        sub_std = df_extra[df_extra["지표분류"] == "등급표준편차"]
+        for _, rec in sub_std.iterrows():
+            eu = clean_text(rec.get("대학명"))
+            eadm = normalize_susi_adm(eu, clean_text(rec.get("세부전형명")))
+            esd, _ = normalize_dept(eu, clean_text(rec.get("모집단위(학과)")))
+            eyr = clean_num(rec.get("학년도")) or 0
+            eval_f = parse_float(rec.get("값"))
+            if eval_f is None:
+                continue
+            ek = (eu, eadm, esd)
+            prev = grade_std_with_yr.get(ek)
+            if prev is None or eyr >= prev[0]:
+                grade_std_with_yr[ek] = (eyr, round(float(eval_f), 2))
+    grade_std_map: Dict[tuple, float] = {k: v[1] for k, v in grade_std_with_yr.items()}
+
     susi_work = df_susi[df_susi["최종등록자_70%컷(9등급)"].notna()].drop_duplicates(
         subset=["대학명", "전형유형", "세부전형명", "계열", "표준모집단위명(3개년추적용)"]
     )
@@ -446,7 +361,10 @@ def main():
         req_pct = g9_to_cum_pct(avg_cut)
         yr_cnt = len(valid_cuts)
         cut_spread = round(max(valid_cuts) - min(valid_cuts), 2) if yr_cnt >= 2 else None
-        meta_info = infer_susi_meta(u, t, adm, d)
+        cut_gap = cut_gaps.get(k_base)
+        grade_std = grade_std_map.get(k_base)
+        u_non_gen = hs_by_univ.get(u, {}).get("nonGenCorePct")
+        meta_info = infer_susi_meta_v2(u, t, adm, d, non_gen_core_pct=u_non_gen, cut_gap=cut_gap)
 
         susi_sim.append({
             "id": idx,
@@ -467,7 +385,11 @@ def main():
             "note": susi_note_map.get(k_base, ""),
             "yrCnt": yr_cnt,
             "spread": cut_spread,
+            "cutGap": cut_gap,
+            "gradeStd": grade_std,
             "hsBias": meta_info["hsBias"],
+            "genAdjPct": meta_info["genAdjPct"],
+            "eligFlag": meta_info["eligFlag"],
             "csatMin": meta_info["csatMin"],
             "interview": meta_info["interview"],
             "tags": meta_info["tags"],
@@ -612,6 +534,7 @@ def main():
             "batch4": UNIV_BATCH_4,
             "batch5": UNIV_BATCH_5,
         },
+        "hsStats": hs_summary,
         "dashboard": dashboard_rows,
         "reform2028": reform_data,
         "susiSim": susi_sim,
@@ -622,6 +545,9 @@ def main():
 
     (DATA_OUT_DIR / "sim_meta_2029.json").write_text(
         json.dumps(sim_meta_payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+    )
+    (DATA_OUT_DIR / "hs_type_stats.json").write_text(
+        json.dumps(hs_summary, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
     )
     (DATA_OUT_DIR / "susi_raw.json").write_text(
         json.dumps(susi_raw, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
@@ -644,7 +570,7 @@ def main():
     if xlsx_src.exists():
         shutil.copy2(xlsx_src, DOWNLOAD_OUT_DIR / "national42_2029_admissions_db.xlsx")
 
-    for fn in ["sim_meta_2029.json", "susi_raw.json", "jeongsi_raw.json", "univ_extra.json", "collection_log.json"]:
+    for fn in ["sim_meta_2029.json", "hs_type_stats.json", "susi_raw.json", "jeongsi_raw.json", "univ_extra.json", "collection_log.json"]:
         p = DATA_OUT_DIR / fn
         print(f"[OK] {fn}: {p.stat().st_size:,} bytes")
     print(f"[OK] Excel copied to {DOWNLOAD_OUT_DIR} ({xlsx_src.stat().st_size:,} bytes)")

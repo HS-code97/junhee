@@ -1,14 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import { X, Heart, Landmark, Sparkles, ExternalLink, Info, ChevronUp, ChevronDown } from 'lucide-react';
 import type {
+  HighSchoolType,
   JeongsiRawRow,
   JeongsiSimRow,
   Reform2028Item,
   SusiRawRow,
   SusiSimRow,
   UnivExtraPayload,
+  UnivHsTypeStat,
 } from '../types';
-import { JUDGMENT_STYLES } from '../lib/simulatorEngine';
+import {
+  HIGH_SCHOOL_LABELS,
+  JUDGMENT_STYLES,
+  evaluateHsStrategyBadge,
+  normalizeHighSchoolType,
+} from '../lib/simulatorEngine';
 import { UnivLogo } from './UnivLogo';
 
 export type SelectedDetailTarget =
@@ -41,6 +48,8 @@ interface DeptDetailSheetProps {
   rawLoading: boolean;
   reformItem?: Reform2028Item;
   univExtra?: UnivExtraPayload | null;
+  hsStat?: UnivHsTypeStat;
+  hsType?: HighSchoolType;
   isFav: boolean;
   onToggleFav: () => void;
 }
@@ -53,6 +62,8 @@ export const DeptDetailSheet: React.FC<DeptDetailSheetProps> = ({
   rawLoading,
   reformItem,
   univExtra,
+  hsStat,
+  hsType = 'general',
   isFav,
   onToggleFav,
 }) => {
@@ -356,102 +367,351 @@ export const DeptDetailSheet: React.FC<DeptDetailSheetProps> = ({
         </div>
 
         {/* Simulator Summary Strip — Clean flat neutral box */}
-        {target.mode === 'susi' && target.sim && (
-          <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl bg-[#F6F5FA] p-3 text-center ring-1 ring-[#E8E6F0]">
-            <div>
-              <div className="text-[11px] font-semibold text-[#686378]">
-                {target.sim.yrCnt === 3
-                  ? '3개년 70%컷 평균'
-                  : target.sim.yrCnt === 2
-                    ? '2개년 70%컷 평균'
-                    : '단년도 70%컷'}{' '}
-                (과거 9등급)
-              </div>
-              <div className="mt-0.5 text-base font-extrabold text-[#1F1B2C] tabular-nums">
-                {fmt(target.sim.avg)}등급
-              </div>
-            </div>
-            <div>
-              <div className="text-[11px] font-semibold text-[#686378]">교내 환산 상위(%)</div>
-              <div className="mt-0.5 text-base font-extrabold text-[#6350A8] tabular-nums">
-                상위 {fmt(target.sim.reqPct, 1)}%
-              </div>
-            </div>
-            <div>
-              <div className="text-[11px] font-semibold text-[#686378]">현 고1 환산 (5등급제)</div>
-              <div className="mt-0.5 text-sm font-extrabold text-[#D45D92] tabular-nums">
-                {target.sim.g5Label || '-'}
-              </div>
-            </div>
-          </div>
-        )}
+        {target.mode === 'susi' && (() => {
+          const activeHs = normalizeHighSchoolType(hsType);
+          const simRow = target.sim;
+          const stratBadge = simRow
+            ? evaluateHsStrategyBadge(
+                simRow,
+                activeHs,
+                target.typeLabel === '종합' ? 'hakjong' : 'gyogwa',
+                simRow.reqPct ?? 16
+              )
+            : null;
+          const hsChecklistItems = (() => {
+            const hsItemLabel =
+              activeHs === 'general'
+                ? simRow?.genAdjPct && simRow.genAdjPct > 0
+                  ? `고교 유형 감안: 대학알리미 비일반고 비율(${hsStat ? `${hsStat.nonGenCorePct.toFixed(1)}%` : '높음'})로 실증 보수 보정(-${simRow.genAdjPct.toFixed(1)}%p)이 적용되었습니다. 내 세특·수강 이수가 70%컷 이상을 뒷받침하는가?`
+                  : '고교 유형 감안: 일반고 합격 비중이 높은 전형입니다. 우리 학교 선배들의 실제 합격선과 내 내신 추이(상승·유지)를 확인했는가?'
+                : activeHs === 'jasago'
+                  ? simRow?.eligFlag === 'general_only_2028'
+                    ? '2028 지원자격 주의: 서울대 지역균형전형은 일반고·자공고 전용으로 자사고 지원이 제한됩니다. 일반전형/타 전형으로 전환했는가?'
+                    : '자사고 전략: 70%컷 원수치 대비 세특·심화 선택과목·학업역량으로 내신 불리(최대 0.5~1등급)를 만회할 구체적 탐구 근거가 있는가?'
+                  : activeHs === 'foreign'
+                    ? target.track === '자연'
+                      ? '교차지원 필수 확인: 외고·국제고 출신으로 자연계열 지원 시 수학(미적분·기하)·과학(물·화·생) 필수/권장 이수과목 요건을 충족하는가?'
+                      : '외고·국제고 강점: 어문·사회·국제계열에서 원어·전공심화 세특과 탐구 일관성이 일반고 상위권과 차별화되는가?'
+                    : '과고·영재고 전략: 이공계 심화 연구·실험(R&E) 역량이 드러나는가? (의약학 계열 지원 불이익·장학금 환수 규정 여부도 확인)';
 
-        {/* Hakjong Self-Diagnosis Checklist (only for 종합) */}
-        {target.mode === 'susi' && target.typeLabel === '종합' && (
-          <div className="mt-4 rounded-2xl bg-[#F6F2FF] p-3.5 ring-1 ring-[#DFD6F7]">
-            <div className="flex items-center justify-between gap-2">
-              <div className="text-xs font-extrabold text-[#3F3563]">
-                📋 학생부종합전형 자가진단 체크리스트
-              </div>
-              <span className="rounded-full bg-white px-2 py-0.5 text-[10.5px] font-extrabold text-[#5A4896] ring-1 ring-[#D8CEEF] tabular-nums">
-                {Object.values(hakjongChecks).filter(Boolean).length} / 4 확인
-              </span>
-            </div>
-            <p className="mt-1 text-[11px] leading-snug text-[#5A4F7A]">
-              학종은 내신 70%컷만으로 적정 여부를 판단할 수 없습니다. 아래 4가지를 직접 점검해 보세요.
-            </p>
-            <div className="mt-2.5 space-y-1.5">
-              {[
-                {
-                  id: 'hs',
-                  label:
-                    target.sim?.hsBias === 'high'
-                      ? '고교 유형 감안: 특목·자사고 강세 전형이므로 일반고라면 70%컷보다 0.5~1.0등급 이상 높은 내신·역량을 갖췄는가?'
-                      : '고교 유형 감안: 우리 학교 선배들의 실제 합격선과 내 내신 추이(상승·유지)를 함께 확인했는가?',
-                },
-                {
-                  id: 'csat',
-                  label: target.sim?.csatMin
-                    ? '수능 최저학력기준: 이 전형은 수능 최저가 적용됩니다. 모의고사 기준으로 안정 충족이 가능한가?'
-                    : '수능 최저 미적용: 수능 최저가 없어 서류·비교과 경쟁이 더 치열합니다. 내신 외 차별화 강점이 있는가?',
-                },
-                {
-                  id: 'setek',
-                  label:
-                    '생기부(세특·과목선택): 지원 학과와 연결된 진로·심화 선택과목 이수 및 탐구 기록의 깊이가 충분한가?',
-                },
-                {
-                  id: 'interview',
-                  label: target.sim?.interview
-                    ? '면접 경쟁력: 제시문 또는 서류 기반 면접이 반영됩니다. 논리적 답변·교과 심화 대비가 가능한가?'
-                    : '서류 100% 완성도: 면접 없이 서류만으로 평가됩니다. 3년간의 학업·진로 일관성이 생기부에 잘 드러나는가?',
-                },
-              ].map((item) => {
-                const checked = !!hakjongChecks[item.id];
-                return (
-                  <label
-                    key={item.id}
-                    className={`flex cursor-pointer items-start gap-2 rounded-xl px-2.5 py-2 text-[11px] leading-snug transition ${
-                      checked
-                        ? 'bg-white text-[#1F1B2C] ring-1 ring-[#BFAEEB]'
-                        : 'bg-white/65 text-[#4E4668] hover:bg-white'
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() =>
-                        setHakjongChecks((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
-                      }
-                      className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#6350A8]"
+            return [
+              { id: 'hs', label: hsItemLabel },
+              {
+                id: 'csat',
+                label: simRow?.csatMin
+                  ? '수능 최저학력기준: 이 전형은 수능 최저가 적용됩니다. 모의고사 기준으로 안정 충족이 가능한가?'
+                  : '수능 최저 미적용: 수능 최저가 없어 서류·비교과 경쟁이 더 치열합니다. 내신 외 차별화 강점이 있는가?',
+              },
+              {
+                id: 'setek',
+                label:
+                  activeHs === 'jasago' || activeHs === 'science'
+                    ? '심화 선택과목·세특: 2028 개편 기준 진로·융합선택과목 이수 조합 및 원점수·표준편차 대비 성취가 우수한가?'
+                    : '생기부(세특·과목선택): 지원 학과와 연결된 진로·심화 선택과목 이수 및 탐구 기록의 깊이가 충분한가?',
+              },
+              {
+                id: 'interview',
+                label: simRow?.interview
+                  ? '면접 경쟁력: 제시문 또는 서류 기반 면접이 반영됩니다. 논리적 답변·교과 심화 대비가 가능한가?'
+                  : '서류 100% 완성도: 면접 없이 서류만으로 평가됩니다. 3년간의 학업·진로 일관성이 생기부에 잘 드러나는가?',
+              },
+            ];
+          })();
+
+          return (
+            <>
+              {simRow && (
+                <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl bg-[#F6F5FA] p-3 text-center ring-1 ring-[#E8E6F0]">
+                  <div>
+                    <div className="text-[11px] font-semibold text-[#686378]">
+                      {simRow.yrCnt === 3
+                        ? '3개년 70%컷 평균'
+                        : simRow.yrCnt === 2
+                          ? '2개년 70%컷 평균'
+                          : '단년도 70%컷'}{' '}
+                      (과거 9등급)
+                    </div>
+                    <div className="mt-0.5 text-base font-extrabold text-[#1F1B2C] tabular-nums">
+                      {fmt(simRow.avg)}등급
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-semibold text-[#686378]">교내 환산 상위(%)</div>
+                    <div className="mt-0.5 text-base font-extrabold text-[#6350A8] tabular-nums">
+                      상위 {fmt(simRow.reqPct, 1)}%
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-semibold text-[#686378]">현 고1 환산 (5등급제)</div>
+                    <div className="mt-0.5 text-sm font-extrabold text-[#D45D92] tabular-nums">
+                      {simRow.g5Label || '-'}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 50% ↔ 70% Grade Cut Spread & gradeStd */}
+              {simRow &&
+                ((simRow.cutGap !== null && simRow.cutGap !== undefined) ||
+                  (simRow.gradeStd !== null && simRow.gradeStd !== undefined)) && (
+                  <div className="mt-3 rounded-2xl bg-[#F6F5FA] px-3.5 py-2.5 ring-1 ring-[#E8E6F0]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span className="font-extrabold text-[#1F1B2C]">
+                        📊 학과 내 실측 50%컷 ↔ 70%컷 등급 분포 폭
+                      </span>
+                      <div className="flex items-center gap-1.5 tabular-nums">
+                        {simRow.cutGap !== null && simRow.cutGap !== undefined && (
+                          <span
+                            className={`rounded-full px-2 py-0.5 font-extrabold ${
+                              simRow.cutGap >= 0.45
+                                ? 'bg-[#FCEEF4] text-[#A23567] ring-1 ring-[#F2C3D8]'
+                                : 'bg-white text-[#494459] ring-1 ring-[#DFDDE8]'
+                            }`}
+                          >
+                            분포폭 {simRow.cutGap.toFixed(2)}등급{' '}
+                            {simRow.cutGap >= 0.45 ? '(넓은 스펙트럼)' : '(밀집 구간)'}
+                          </span>
+                        )}
+                        {simRow.gradeStd !== null && simRow.gradeStd !== undefined && (
+                          <span className="rounded-full bg-[#EFEBFB] px-2 py-0.5 font-extrabold text-[#5A4896] ring-1 ring-[#D8CEEF]">
+                            등급 표준편차 {simRow.gradeStd.toFixed(2)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    {simRow.cutGap !== null && simRow.cutGap !== undefined && (
+                      <div className="mt-2">
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-[#E5E2F0]">
+                          <div
+                            className={`h-full rounded-full ${
+                              simRow.cutGap >= 0.45 ? 'bg-[#D44685]' : 'bg-[#6350A8]'
+                            }`}
+                            style={{
+                              width: `${Math.min(100, Math.max(8, (simRow.cutGap / 1.5) * 100))}%`,
+                            }}
+                          />
+                        </div>
+                        <p className="mt-1 text-[10px] leading-snug text-[#686378]">
+                          합격자 중위(50%컷)와 70%컷 간 실제 등급 차이입니다. 폭이 클수록(0.45↑) 내신 외 정성요소나 고교유형 혼재 영향이 큰 학과입니다.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+              {/* High School Type Composition Card (대학알리미 4-자 공식 + Tier 2 입학처 전형통계) */}
+              {hsStat && (
+                <div className="mt-3 rounded-2xl bg-[#FAFAFD] p-3.5 ring-1 ring-[#E4E2EC]">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="text-xs font-extrabold text-[#1F1B2C]">
+                      🏫 출신고교 유형별 신입생 구성 (대학알리미 3개년 공식)
+                    </span>
+                    <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[#5F5A70] ring-1 ring-[#DFDDE8]">
+                      {hsStat.campusNote}
+                    </span>
+                  </div>
+
+                  {/* 4-segment + etc stacked bar */}
+                  <div className="mt-2.5 flex h-3.5 w-full overflow-hidden rounded-full bg-[#EAE8F2]">
+                    <div
+                      title={`일반고 ${hsStat.generalPct.toFixed(1)}%`}
+                      className="h-full bg-[#3F84C6]"
+                      style={{ width: `${hsStat.generalPct}%` }}
                     />
-                    <span className={checked ? 'font-bold' : 'font-medium'}>{item.label}</span>
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-        )}
+                    <div
+                      title={`자사고 ${hsStat.jasagoPct.toFixed(1)}%`}
+                      className="h-full bg-[#7B66C9]"
+                      style={{ width: `${hsStat.jasagoPct}%` }}
+                    />
+                    <div
+                      title={`외고·국제 ${hsStat.foreignPct.toFixed(1)}%`}
+                      className="h-full bg-[#D44685]"
+                      style={{ width: `${hsStat.foreignPct}%` }}
+                    />
+                    <div
+                      title={`과고·영재 ${(hsStat.sciencePct + hsStat.giftedPct).toFixed(1)}%`}
+                      className="h-full bg-[#148C7E]"
+                      style={{ width: `${hsStat.sciencePct + hsStat.giftedPct}%` }}
+                    />
+                    <div
+                      title="자공고·특성화·예체·기타"
+                      className="h-full bg-[#C4C0D2]"
+                      style={{
+                        width: `${Math.max(
+                          0,
+                          100 -
+                            hsStat.generalPct -
+                            hsStat.jasagoPct -
+                            hsStat.foreignPct -
+                            hsStat.sciencePct -
+                            hsStat.giftedPct
+                        )}%`,
+                      }}
+                    />
+                  </div>
+
+                  <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-5 text-[10.5px] tabular-nums">
+                    {[
+                      {
+                        key: 'general',
+                        label: '일반고',
+                        pct: hsStat.generalPct,
+                        dot: 'bg-[#3F84C6]',
+                      },
+                      {
+                        key: 'jasago',
+                        label: '자사고(사립)',
+                        pct: hsStat.jasagoPct,
+                        dot: 'bg-[#7B66C9]',
+                      },
+                      {
+                        key: 'foreign',
+                        label: '외고·국제',
+                        pct: hsStat.foreignPct,
+                        dot: 'bg-[#D44685]',
+                      },
+                      {
+                        key: 'science',
+                        label: '과고·영재',
+                        pct: hsStat.sciencePct + hsStat.giftedPct,
+                        dot: 'bg-[#148C7E]',
+                      },
+                      {
+                        key: 'etc',
+                        label: '자공·기타',
+                        pct: Math.max(
+                          0,
+                          100 -
+                            hsStat.generalPct -
+                            hsStat.jasagoPct -
+                            hsStat.foreignPct -
+                            hsStat.sciencePct -
+                            hsStat.giftedPct
+                        ),
+                        dot: 'bg-[#C4C0D2]',
+                      },
+                    ].map((seg) => {
+                      const isMine = seg.key === activeHs;
+                      return (
+                        <div
+                          key={seg.key}
+                          className={`flex items-center justify-between rounded-lg px-2 py-1 ${
+                            isMine
+                              ? 'bg-[#EFEBFB] font-extrabold text-[#1F1B2C] ring-1 ring-[#7B66C9]'
+                              : 'bg-white text-[#5F5A70] ring-1 ring-[#E8E6F0]'
+                          }`}
+                        >
+                          <span className="flex items-center gap-1 truncate">
+                            <span className={`h-2 w-2 shrink-0 rounded-full ${seg.dot}`} />
+                            <span className="truncate">{seg.label}</span>
+                          </span>
+                          <span className="ml-1 font-bold text-[#1F1B2C]">
+                            {seg.pct.toFixed(1)}%
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* 3-year trend + Tier 2 official admissions stats */}
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[#686378] tabular-nums">
+                    <span>
+                      핵심 비일반고(자사·과·외·영재) 추이:{' '}
+                      {hsStat.yearly.map((y, idx) => (
+                        <span key={y.year}>
+                          {idx > 0 ? ' → ' : ''}
+                          {String(y.year).slice(-2)}년{' '}
+                          <strong className="text-[#1F1B2C]">{y.nonGenCorePct.toFixed(1)}%</strong>
+                        </span>
+                      ))}
+                    </span>
+                    <span>3개년 누적 입학 {hsStat.totalFreshmen3yr.toLocaleString()}명</span>
+                  </div>
+
+                  {hsStat.byAdmission && hsStat.byAdmission.length > 0 && (
+                    <div className="mt-2.5 rounded-xl bg-white p-2.5 ring-1 ring-[#DFDDE8]">
+                      <div className="text-[10.5px] font-extrabold text-[#1E6F64]">
+                        ★ {target.univ} 입학처 공식 전형별 고교유형 통계 (1순위 자료)
+                      </div>
+                      <div className="mt-1.5 space-y-1">
+                        {hsStat.byAdmission.map((row, idx) => (
+                          <div
+                            key={`${row.year}-${row.admission}-${idx}`}
+                            className="flex flex-wrap items-center justify-between gap-1 text-[10.5px] text-[#494459] tabular-nums"
+                          >
+                            <span className="font-bold text-[#1F1B2C]">
+                              [{row.year} {row.category}] {row.admission}
+                            </span>
+                            <span>
+                              일반고 <strong>{row.generalPct.toFixed(1)}%</strong> · 자사·특목·영재{' '}
+                              <strong className="text-[#6350A8]">
+                                {row.nonGenCorePct.toFixed(1)}%
+                              </strong>
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {stratBadge && (
+                    <div className="mt-2 text-[11px] font-bold text-[#4A3B82]">
+                      💡 내 유형({HIGH_SCHOOL_LABELS[activeHs].label}) 적용 안내:{' '}
+                      <span className="text-[#1F1B2C]">{stratBadge.label}</span>
+                    </div>
+                  )}
+
+                  <p className="mt-1.5 text-[10px] leading-snug text-[#8C879C]">
+                    ※ 대학알리미 공식 공시(수시·정시 포함 전체 신입생 기준) 참고 지표입니다. 교육부 지침상 학과×고교유형별 분리 70%컷은 공식 미공개이며 임의 추정 수치를 제공하지 않습니다.
+                  </p>
+                </div>
+              )}
+
+              {/* Hakjong Self-Diagnosis Checklist (only for 종합) */}
+              {target.typeLabel === '종합' && (
+                <div className="mt-4 rounded-2xl bg-[#F6F2FF] p-3.5 ring-1 ring-[#DFD6F7]">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs font-extrabold text-[#3F3563]">
+                      📋 {HIGH_SCHOOL_LABELS[activeHs].short} 맞춤형 학종 자가진단 체크리스트
+                    </div>
+                    <span className="rounded-full bg-white px-2 py-0.5 text-[10.5px] font-extrabold text-[#5A4896] ring-1 ring-[#D8CEEF] tabular-nums">
+                      {Object.values(hakjongChecks).filter(Boolean).length} / 4 확인
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] leading-snug text-[#5A4F7A]">
+                    학종은 내신 70%컷만으로 적정 여부를 판단할 수 없습니다.{' '}
+                    <strong>{HIGH_SCHOOL_LABELS[activeHs].label}</strong> 기준 핵심 점검 4가지를 확인해 보세요.
+                  </p>
+                  <div className="mt-2.5 space-y-1.5">
+                    {hsChecklistItems.map((item) => {
+                      const checked = !!hakjongChecks[item.id];
+                      return (
+                        <label
+                          key={item.id}
+                          className={`flex cursor-pointer items-start gap-2 rounded-xl px-2.5 py-2 text-[11px] leading-snug transition ${
+                            checked
+                              ? 'bg-white text-[#1F1B2C] ring-1 ring-[#BFAEEB]'
+                              : 'bg-white/65 text-[#4E4668] hover:bg-white'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setHakjongChecks((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
+                            }
+                            className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#6350A8]"
+                          />
+                          <span className={checked ? 'font-bold' : 'font-medium'}>{item.label}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </>
+          );
+        })()}
 
         {target.mode === 'jeongsi' && target.sim && (
           <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl bg-[#F6F5FA] p-3 text-center ring-1 ring-[#E8E6F0]">

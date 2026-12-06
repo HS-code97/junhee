@@ -1,4 +1,4 @@
-export type HighSchoolType = 'general' | 'special' | 'science';
+export type HighSchoolType = 'general' | 'jasago' | 'foreign' | 'science';
 
 export type SimMode = 'gyogwa' | 'hakjong' | 'jeongsi';
 
@@ -17,7 +17,8 @@ export type HakjongPosition =
   | '내신 열세 구간'
   | '참고(1등급내 경합)'
   | '참고(단년도)'
-  | '참고(컷미공개)';
+  | '참고(컷미공개)'
+  | '지원제한(2028 일반고전용)';
 
 export type JeongsiJudgment =
   | '안정'
@@ -60,6 +61,14 @@ export interface SusiSimRow {
   spread?: number | null;
   /** 특목·자사고 혼재 영향도 */
   hsBias?: 'high' | 'mid' | 'low';
+  /** 50%컷 ↔ 70%컷 실측 등급 분포폭 */
+  cutGap?: number | null;
+  /** 입학처 공식 등급 표준편차 (공개 대학·학과 한정) */
+  gradeStd?: number | null;
+  /** 일반고 조회 시 3중 실증 기반 보수 보정폭(%p: 0 | 1.5 | 3.0 | 4.5) */
+  genAdjPct?: number;
+  /** 지원자격 제한 플래그 */
+  eligFlag?: 'general_only_2028' | 'regional_only' | null;
   /** 수능 최저학력기준 적용 여부 */
   csatMin?: boolean;
   /** 면접 평가 유무 */
@@ -189,6 +198,79 @@ export interface DashboardUnivRow {
   url: string;
 }
 
+export interface UnivHsTypeYearRow {
+  year: number;
+  total: number;
+  generalCnt: number;
+  generalPct: number;
+  autonomousCnt: number;
+  autonomousPct: number;
+  jasagoCnt: number;
+  jasagoPct: number;
+  jagongCnt: number;
+  jagongPct: number;
+  specialCnt: number;
+  specialPct: number;
+  specialCoreCnt: number;
+  specialCorePct: number;
+  scienceCnt: number;
+  sciencePct: number;
+  foreignCnt: number;
+  foreignPct: number;
+  artsPeCnt: number;
+  meisterCnt: number;
+  giftedCnt: number;
+  giftedPct: number;
+  vocationalCnt: number;
+  vocationalPct: number;
+  otherCnt: number;
+  otherPct: number;
+  nonGenCorePct: number;
+}
+
+export interface UnivHsByAdmissionRow {
+  year: number;
+  category: string;
+  admission: string;
+  total: number | null;
+  generalPct: number;
+  jagongPct: number | null;
+  jasagoPct: number | null;
+  specialCorePct: number;
+  giftedPct: number;
+  nonGenCorePct: number;
+  source: string;
+}
+
+export interface UnivHsTypeStat {
+  yearsCount: number;
+  totalFreshmen3yr: number;
+  generalPct: number;
+  autonomousPct: number;
+  jasagoPct: number;
+  jagongPct: number;
+  specialPct: number;
+  specialCorePct: number;
+  sciencePct: number;
+  foreignPct: number;
+  artsPePct: number;
+  meisterPct: number;
+  giftedPct: number;
+  vocationalPct: number;
+  otherPct: number;
+  nonGenCorePct: number;
+  specialHasArts: boolean;
+  campusNote: string;
+  yearly: UnivHsTypeYearRow[];
+  byAdmission: UnivHsByAdmissionRow[];
+}
+
+export interface HsTypeSummaryPayload {
+  years: number[];
+  sourceLabel: string;
+  byUniv: Record<string, UnivHsTypeStat>;
+}
+
 export interface SimMetaPayload {
   meta: {
     generatedAt: string;
@@ -205,6 +287,7 @@ export interface SimMetaPayload {
     batch4?: string[];
     batch5?: string[];
   };
+  hsStats?: HsTypeSummaryPayload;
   dashboard: DashboardUnivRow[];
   reform2028: Reform2028Item[];
   susiSim: SusiSimRow[];

@@ -8,10 +8,12 @@ import {
   Download,
   BarChart2,
   FileText,
+  School,
 } from 'lucide-react';
 import type {
   CollectionLogPayload,
   DashboardUnivRow,
+  HsTypeSummaryPayload,
   Reform2028Item,
   UnivExtraPayload,
 } from '../types';
@@ -28,6 +30,7 @@ interface Reform2028TabProps {
   dashboard: DashboardUnivRow[];
   collectionLog: CollectionLogPayload | null;
   univExtra: UnivExtraPayload | null;
+  hsStats?: HsTypeSummaryPayload;
   totalSusi?: number;
   totalJeongsi?: number;
   totalExtra?: number;
@@ -39,13 +42,15 @@ export const Reform2028Tab: React.FC<Reform2028TabProps> = ({
   dashboard,
   collectionLog,
   univExtra,
+  hsStats,
   totalSusi = 4894,
   totalJeongsi = 2282,
   totalExtra = 1953,
 }) => {
-  const [subTab, setSubTab] = useState<'reform' | 'extra' | 'coverage'>('reform');
+  const [subTab, setSubTab] = useState<'reform' | 'extra' | 'hs' | 'coverage'>('reform');
   const [univFilter, setUnivFilter] = useState<string>('전체');
   const [extraSearch, setExtraSearch] = useState<string>('');
+  const [hsSortBy, setHsSortBy] = useState<'nonGen' | 'general' | 'jasago' | 'special'>('nonGen');
 
   const filteredReform =
     univFilter === '전체'
@@ -57,10 +62,27 @@ export const Reform2028Tab: React.FC<Reform2028TabProps> = ({
       ? universities
       : universities.filter((u) => matchesUnivSelection(u, univFilter));
 
+  const hsSortedRows = extraUnivList
+    .map((u) => ({ univ: u, stat: hsStats?.byUniv[u] }))
+    .filter((x): x is { univ: string; stat: NonNullable<typeof x.stat> } => Boolean(x.stat))
+    .sort((a, b) => {
+      if (hsSortBy === 'general') return b.stat.generalPct - a.stat.generalPct;
+      if (hsSortBy === 'jasago') return b.stat.jasagoPct - a.stat.jasagoPct;
+      if (hsSortBy === 'special') {
+        return (
+          b.stat.sciencePct +
+          b.stat.foreignPct +
+          b.stat.giftedPct -
+          (a.stat.sciencePct + a.stat.foreignPct + a.stat.giftedPct)
+        );
+      }
+      return b.stat.nonGenCorePct - a.stat.nonGenCorePct;
+    });
+
   return (
     <div className="space-y-4">
-      {/* Sub-mode Toggle — 3 Clean Tabs */}
-      <div className="grid grid-cols-3 gap-1 rounded-2xl bg-[#EAE8F2] p-1.5">
+      {/* Sub-mode Toggle — 4 Clean Tabs */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 rounded-2xl bg-[#EAE8F2] p-1.5">
         <button
           type="button"
           onClick={() => setSubTab('reform')}
@@ -84,6 +106,18 @@ export const Reform2028Tab: React.FC<Reform2028TabProps> = ({
         >
           <BarChart2 className="h-3.5 w-3.5 shrink-0" />
           <span className="truncate">고유 심화(시트7)</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('hs')}
+          className={`flex items-center justify-center gap-1 rounded-xl py-2.5 px-1.5 text-[11.5px] sm:text-xs font-extrabold transition ${
+            subTab === 'hs'
+              ? 'bg-[#1F1B2C] text-white shadow-xs'
+              : 'text-[#5F5A70] hover:text-[#1F1B2C]'
+          }`}
+        >
+          <School className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">출신고교 비율(시트8)</span>
         </button>
         <button
           type="button"
@@ -429,6 +463,148 @@ export const Reform2028Tab: React.FC<Reform2028TabProps> = ({
             </div>
           )}
         </div>
+      ) : subTab === 'hs' ? (
+        <div className="space-y-4">
+          <div className="rounded-[24px] bg-[#EFEBFB] p-4.5 text-[#1F1B2C]">
+            <span className="inline-flex items-center gap-1 rounded-full bg-white/85 px-2.5 py-0.5 text-[10.5px] font-bold text-[#4A3B82]">
+              <School className="h-3 w-3 text-[#6350A8]" />
+              엑셀 8번 시트 · {hsStats?.sourceLabel || '대학알리미 4-자 3개년 공시'}
+            </span>
+            <h2 className="mt-1.5 text-lg font-extrabold tracking-tight text-[#1F1B2C]">
+              전국 41개 대학 출신 고등학교 유형별 입학 비율 비교
+            </h2>
+            <p className="mt-1 text-xs font-medium leading-relaxed text-[#4E4766]">
+              일반고 vs 자사고·외고·과고·영재고 실제 신입생 구성을 대학별로 비교해{' '}
+              <strong>학종 정성평가·고교유형 편차 해석</strong>의 객관적 근거로 활용할 수 있습니다.
+            </p>
+          </div>
+
+          {/* Group Filters & Sort */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { key: '전체', label: `전체 ${universities.length}` },
+                { key: 'GROUP:수도권', label: '수도권 22' },
+                { key: 'GROUP:거점국립', label: '거점국립 8' },
+                { key: 'GROUP:교대·교원', label: '교대·교원 11' },
+              ].map((g) => (
+                <button
+                  key={g.key}
+                  type="button"
+                  onClick={() => setUnivFilter(g.key)}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
+                    univFilter === g.key
+                      ? 'bg-[#4C3F91] text-white'
+                      : 'bg-[#EFEBFB] text-[#4C3F91] ring-1 ring-[#DDD6F3] hover:bg-[#E4DBFA]'
+                  }`}
+                >
+                  {g.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1">
+              {[
+                { key: 'nonGen', label: '자사·특목·영재 순' },
+                { key: 'general', label: '일반고 순' },
+                { key: 'jasago', label: '자사고 순' },
+                { key: 'special', label: '과·외·영재 순' },
+              ].map((s) => (
+                <button
+                  key={s.key}
+                  type="button"
+                  onClick={() => setHsSortBy(s.key as typeof hsSortBy)}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                    hsSortBy === s.key
+                      ? 'bg-[#1F1B2C] text-white'
+                      : 'bg-white text-[#5F5A70] ring-1 ring-[#E6E4EE] hover:bg-[#F3F2F7]'
+                  }`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Legend */}
+          <div className="flex flex-wrap items-center gap-3 px-1 text-[11px] font-semibold text-[#5F5A70]">
+            <span className="flex items-center gap-1">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#3F84C6]" /> 일반고
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#7B66C9]" /> 자사고(사립)
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#D44685]" /> 외고·국제고
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#148C7E]" /> 과고·영재학교
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#C4C0D2]" /> 자공·특성화·예체·기타
+            </span>
+          </div>
+
+          {/* Ranking Bars */}
+          <div className="space-y-2.5">
+            {hsSortedRows.map(({ univ, stat }, idx) => {
+              const sciGifted = stat.sciencePct + stat.giftedPct;
+              const etc = Math.max(
+                0,
+                100 - stat.generalPct - stat.jasagoPct - stat.foreignPct - sciGifted
+              );
+              return (
+                <article
+                  key={univ}
+                  className="glass-card rounded-2xl p-3.5 ring-1 ring-[#E6E4EE] space-y-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-[#F3F2F7] px-1 text-[10.5px] font-extrabold text-[#494459] tabular-nums">
+                        {idx + 1}
+                      </span>
+                      <UnivLogo univ={univ} size="xs" />
+                      <span className="text-sm font-extrabold text-[#1F1B2C]">{univ}</span>
+                      <span className="rounded-md bg-[#F6F5FA] px-1.5 py-0.5 text-[10px] font-medium text-[#7A748A]">
+                        {stat.campusNote}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 text-xs tabular-nums">
+                      <span className="font-bold text-[#245D94]">
+                        일반고 {stat.generalPct.toFixed(1)}%
+                      </span>
+                      <span className="rounded-full bg-[#EFEBFB] px-2.5 py-0.5 text-[11px] font-extrabold text-[#5A4896]">
+                        자사·과·외·영재 {stat.nonGenCorePct.toFixed(1)}%
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex h-3 w-full overflow-hidden rounded-full bg-[#EAE8F2]">
+                    <div className="h-full bg-[#3F84C6]" style={{ width: `${stat.generalPct}%` }} />
+                    <div className="h-full bg-[#7B66C9]" style={{ width: `${stat.jasagoPct}%` }} />
+                    <div className="h-full bg-[#D44685]" style={{ width: `${stat.foreignPct}%` }} />
+                    <div className="h-full bg-[#148C7E]" style={{ width: `${sciGifted}%` }} />
+                    <div className="h-full bg-[#C4C0D2]" style={{ width: `${etc}%` }} />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[#686378] tabular-nums">
+                    <span>
+                      자사고 <strong>{stat.jasagoPct.toFixed(1)}%</strong> · 외고·국제{' '}
+                      <strong>{stat.foreignPct.toFixed(1)}%</strong> · 과고{' '}
+                      <strong>{stat.sciencePct.toFixed(1)}%</strong> · 영재{' '}
+                      <strong>{stat.giftedPct.toFixed(1)}%</strong>
+                    </span>
+                    {stat.byAdmission.length > 0 && (
+                      <span className="font-bold text-[#1E6F64]">
+                        ★ 입학처 전형통계 {stat.byAdmission.length}건 보유
+                      </span>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </div>
       ) : (
         <div className="space-y-4">
           {/* KPI Summary */}
@@ -457,7 +633,7 @@ export const Reform2028Tab: React.FC<Reform2028TabProps> = ({
                 className="mt-1 inline-flex items-center gap-1 text-xs font-extrabold text-[#22746A] hover:underline"
               >
                 <Download className="h-3.5 w-3.5" />
-                7시트 다운로드
+                8시트 다운로드
               </a>
             </div>
           </div>

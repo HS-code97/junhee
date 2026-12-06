@@ -3,6 +3,7 @@ import type {
   HighSchoolType,
   JeongsiJudgment,
   SusiJudgment,
+  SusiSimRow,
 } from '../types';
 
 export const G9_TABLE = [
@@ -107,11 +108,18 @@ export function evaluateSusiJudgment(
   return '상향';
 }
 
+export function normalizeHighSchoolType(raw: unknown): HighSchoolType {
+  if (raw === 'special') return 'jasago';
+  if (raw === 'general' || raw === 'jasago' || raw === 'foreign' || raw === 'science') {
+    return raw;
+  }
+  return 'general';
+}
+
 /**
  * 수시 · 학생부종합전형(학종) 내신 분포 위치 참고 분류
  * - 학종은 정성평가이므로 '안정/적정/소신/상향' 단정 라벨을 사용하지 않음
- * - 일반고 학생이 특목·자사고 강세 전형(hsBias === 'high')을 볼 때는
- *   실제 일반고 합격선이 전체 70%컷보다 높게 형성됨을 반영해 보수적 위치를 안내
+ * - 대학알리미 4-자 실측 비일반고 비중 + 학과 분포폭(cutGap) + 지원자격 제한을 결합해 정교화
  */
 export function evaluateHakjongPosition(
   reqCumPct: number | null,
@@ -120,8 +128,13 @@ export function evaluateHakjongPosition(
   effectiveStudentPct: number,
   yrCnt?: number,
   hsBias?: 'high' | 'mid' | 'low',
-  highSchoolType: HighSchoolType = 'general'
+  highSchoolType: HighSchoolType = 'general',
+  genAdjPct?: number,
+  eligFlag?: SusiSimRow['eligFlag']
 ): HakjongPosition {
+  if (highSchoolType !== 'general' && eligFlag === 'general_only_2028') {
+    return '지원제한(2028 일반고전용)';
+  }
   if (reqCumPct === null || Number.isNaN(reqCumPct)) {
     return '참고(컷미공개)';
   }
@@ -131,16 +144,77 @@ export function evaluateHakjongPosition(
   if (studentCustomPct === null && studentGrade5 < 1.5 && reqCumPct <= 10.0) {
     return '참고(1등급내 경합)';
   }
-  // 일반고 학생이 특목·자사 강세 전형 조회 시, 체감 컷이 약 4%p(약 0.5등급 이상) 높음을 보수적으로 반영
+  const adj = genAdjPct !== undefined ? genAdjPct : hsBias === 'high' ? 4.0 : 0.0;
   const adjustedReqPct =
-    highSchoolType === 'general' && hsBias === 'high'
-      ? Math.max(1.0, reqCumPct - 4.0)
-      : reqCumPct;
+    highSchoolType === 'general' && adj > 0 ? Math.max(1.0, reqCumPct - adj) : reqCumPct;
 
   const diff = adjustedReqPct - effectiveStudentPct;
   if (diff >= 2.5) return '내신 여유 구간';
   if (diff >= -2.0) return '70%컷 부근(참고)';
   return '내신 열세 구간';
+}
+
+const MED_DEPT_RE = /의예|의학|치의|한의|약학|수의/;
+const LANG_SOCIAL_DEPT_RE =
+  /어문|영어|영문|중어|중국|불어|프랑스|독어|독일|노어|러시아|서어|스페인|일어|일본|아랍|국제|외교|정치|사회|행정|경제|경영|미디어|신문|홍보|언론|교육(?!.*공학)/;
+
+export interface HsStrategyBadge {
+  label: string;
+  tone: 'danger' | 'warn' | 'info' | 'good';
+}
+
+export function evaluateHsStrategyBadge(
+  row: SusiSimRow,
+  highSchoolType: HighSchoolType,
+  mode: 'gyogwa' | 'hakjong',
+  effectiveStudentPct: number
+): HsStrategyBadge | null {
+  if (highSchoolType !== 'general' && row.eligFlag === 'general_only_2028') {
+    return { label: '2028 지원배제(일반고 전용)', tone: 'danger' };
+  }
+  if (highSchoolType === 'science' && MED_DEPT_RE.test(row.d)) {
+    return { label: '의약학 과고·영재고 불이익 확인', tone: 'danger' };
+  }
+  if (highSchoolType === 'foreign' && row.tr === '자연') {
+    return { label: '자연계 교차 주의(수·과 이수확인)', tone: 'danger' };
+  }
+
+  if (highSchoolType === 'jasago' && mode === 'gyogwa') {
+    if ((row.tags ?? []).includes('교과+서류')) {
+      return { label: '교과+서류 혼합(자사고 보완여지)', tone: 'info' };
+    }
+    return { label: '정량 교과(자사고 내신 불리 주의)', tone: 'warn' };
+  }
+
+  if (highSchoolType === 'jasago' && mode === 'hakjong') {
+    if (
+      row.hsBias === 'high' &&
+      row.reqPct !== null &&
+      effectiveStudentPct <= row.reqPct + 8.0
+    ) {
+      return { label: '자사고 세특·이수과목 만회 검토권', tone: 'good' };
+    }
+    if (row.hsBias === 'low') {
+      return { label: '일반고 중심 대학(자사고 내신 비중 큼)', tone: 'warn' };
+    }
+  }
+
+  if (highSchoolType === 'foreign' && mode === 'hakjong') {
+    if (LANG_SOCIAL_DEPT_RE.test(row.d) && row.hsBias !== 'low') {
+      return { label: '외고·국제 전공적합 강세 영역', tone: 'good' };
+    }
+  }
+
+  if (highSchoolType === 'science' && mode === 'hakjong') {
+    if (row.tr === '자연' && row.hsBias === 'high') {
+      return { label: '과고·영재 심화역량 중심(내신 단순비교 비적합)', tone: 'info' };
+    }
+    if (row.tr === '인문' || row.d.includes('초등교육')) {
+      return { label: '이공 특화 과정과 계열 차이 주의', tone: 'warn' };
+    }
+  }
+
+  return null;
 }
 
 /**
@@ -175,21 +249,33 @@ export function formatSusiRangeLabel(diffPct: number | null): {
   };
 }
 
-export const HIGH_SCHOOL_LABELS: Record<HighSchoolType, { label: string; short: string; desc: string }> = {
+export const HIGH_SCHOOL_LABELS: Record<
+  HighSchoolType,
+  { label: string; short: string; strategyTip: string; desc: string }
+> = {
   general: {
     label: '일반고',
     short: '일반고',
-    desc: '특목·자사 강세 학종에 일반고 체감 보정 경고를 표시합니다',
+    strategyTip: '교과(추천) 1순위 + 학종 비일반고 혼재 전형 보수 보정(-1.5~4.5%p) 적용',
+    desc: '대학알리미 실측 비일반고 비중이 높은 학종에 최대 -4.5%p 보수 보정과 경고를 표시합니다',
   },
-  special: {
-    label: '자사고·외고·국제고',
-    short: '자사·외고',
-    desc: '전체 등록자 70%컷 원수치 기준으로 학종 분포를 표시합니다',
+  jasago: {
+    label: '자사고',
+    short: '자사고',
+    strategyTip: '교과+서류 혼합형 및 비일반고 비중 높은 학종 세특 만회권 우선 검토 (서울대 지균 제외)',
+    desc: '전체 70%컷 원수치를 표시하고, 교과+서류 혼합 여부·세특 만회 검토권·2028 지균 제한을 안내합니다',
+  },
+  foreign: {
+    label: '외고·국제고',
+    short: '외고·국제고',
+    strategyTip: '어문·국제·사회계열 학종 전공적합 강점 활용 (자연계 수·과 이수 및 서울대 지균 주의)',
+    desc: '어문·사회 학종 강세 영역을 안내하고, 자연·이공계 교차지원 시 필수이수과목 경고를 표시합니다',
   },
   science: {
     label: '과학고·영재고',
     short: '과고·영재고',
-    desc: '내신 절대값보다 심화 교육과정·세특 역량 중심으로 참고하세요',
+    strategyTip: '이공 심화역량·연구 중심 학종 참고 (의약학계열 지원 제한·서울대 지균 제외 확인 필수)',
+    desc: '이공계 특화 심화역량 전형을 표시하고 의약학 불이익·서울대 2028 지균 지원배제를 경고합니다',
   },
 };
 
@@ -317,6 +403,13 @@ export const JUDGMENT_STYLES: Record<
     ring: 'ring-[#E2E0EC]',
     dot: 'bg-[#9892A8]',
     shortLabel: '미공개',
+  },
+  '지원제한(2028 일반고전용)': {
+    bg: 'bg-[#FEE2E2]',
+    text: 'text-[#991B1B]',
+    ring: 'ring-[#FCA5A5]',
+    dot: 'bg-[#DC2626]',
+    shortLabel: '지원제한(일반고전용)',
   },
 };
 

@@ -34,12 +34,14 @@ try {{
     $excel.CalculateFullRebuild()
     $ws4 = $wb.Worksheets.Item("04_2029맞춤_비교시뮬레이터")
 
-    # Scenario A: default (D5=1.15, D6=blank, D7=94.0)
+    # Scenario A: default (D5=1.65, D6=blank, D7=84.0, D10=일반고)
     $a_k5 = $ws4.Range("K5").Text
     $a_k6 = $ws4.Range("K6").Text
+    $a_d10 = $ws4.Range("D10").Text
+    $a_k10 = $ws4.Range("K10").Text
     $a_samples = @()
     for ($r = 17; $r -le 26; $r++) {{
-        $a_samples += "$($ws4.Cells.Item($r,1).Text)|$($ws4.Cells.Item($r,5).Text)|avg=$($ws4.Cells.Item($r,9).Text)|req%=$($ws4.Cells.Item($r,11).Text)|judge=$($ws4.Cells.Item($r,14).Text)"
+        $a_samples += "$($ws4.Cells.Item($r,1).Text)|$($ws4.Cells.Item($r,3).Text)|$($ws4.Cells.Item($r,5).Text)|avg=$($ws4.Cells.Item($r,9).Text)|req%=$($ws4.Cells.Item($r,11).Text)|judge=$($ws4.Cells.Item($r,14).Text)"
     }}
     $a_jsamples = @()
     for ($r = 17; $r -le 22; $r++) {{
@@ -57,9 +59,23 @@ try {{
         $b_samples += "$($ws4.Cells.Item($r,1).Text)|$($ws4.Cells.Item($r,5).Text)|judge=$($ws4.Cells.Item($r,14).Text)"
     }}
 
+    # Scenario C: user switches D10 = 자사고 (check 서울대 지균 지원제한 & 일반고 보정 해제)
+    $ws4.Range("D10").Value2 = "자사고"
+    $excel.CalculateFullRebuild()
+    $c_k10 = $ws4.Range("K10").Text
+    $c_snu_jigyun = ""
+    for ($r = 17; $r -le 200; $r++) {{
+        if ($ws4.Cells.Item($r,1).Text -eq "서울대" -and $ws4.Cells.Item($r,3).Text -match "지역균형") {{
+            $c_snu_jigyun = "$($ws4.Cells.Item($r,1).Text)|$($ws4.Cells.Item($r,3).Text)|$($ws4.Cells.Item($r,5).Text)|$($ws4.Cells.Item($r,14).Text)"
+            break
+        }}
+    }}
+
     # Restore default inputs and save cached calculated values!
+    $ws4.Range("D5").Value2 = 1.65
     $ws4.Range("D6").MergeArea.ClearContents() | Out-Null
-    $ws4.Range("D7").Value2 = 94.0
+    $ws4.Range("D7").Value2 = 84.0
+    $ws4.Range("D10").Value2 = "일반고"
     $excel.CalculateFullRebuild()
     $wb.Save()
     $wb.Close($false)
@@ -67,11 +83,15 @@ try {{
     [PSCustomObject]@{{
         ScenarioA_K5 = $a_k5
         ScenarioA_K6 = $a_k6
+        ScenarioA_D10 = $a_d10
+        ScenarioA_K10 = $a_k10
         ScenarioA_Susi = $a_samples
         ScenarioA_Jeongsi = $a_jsamples
         ScenarioB_K5 = $b_k5
         ScenarioB_K6 = $b_k6
         ScenarioB_Susi = $b_samples
+        ScenarioC_K10 = $c_k10
+        ScenarioC_SNU_Jigyun = $c_snu_jigyun
     }} | ConvertTo-Json -Depth 4
 }} finally {{
     $excel.Quit()
@@ -326,6 +346,26 @@ def verify_6_source_samples():
         "일치여부": extra_cnt >= 1900,
     })
 
+    # Sheet 8 check (42 univs summary + 126 raw rows)
+    ws_hs = wb["08_출신고교유형별_입학현황"]
+    sum_univs = [ws_hs.cell(r, 1).value for r in range(5, 5 + len(ALL_UNIVS))]
+    raw_cnt_hs = sum(1 for r in ws_hs.iter_rows(min_row=50, values_only=True) if r[0] is not None)
+    snu_tot_3yr = ws_hs.cell(5, 4).value
+    snu_gen_avg = ws_hs.cell(5, 5).value
+    checks.append({
+        "구분": "시트8 고교유형DB", "대상": "08_출신고교유형별_입학현황 42개교 x 3개년 (126건)",
+        "원본파일": "intermediate/hs_type_3yr.csv",
+        "원본수치": "42개교 요약 / 126건 원천",
+        "엑셀셀값": f"요약 {len([x for x in sum_univs if x in ALL_UNIVS])}개교 / 원천 {raw_cnt_hs}건 (서울대 3yr총={snu_tot_3yr}, 일반고={snu_gen_avg}%)",
+        "일치여부": (
+            set(sum_univs) == set(ALL_UNIVS)
+            and raw_cnt_hs == 126
+            and snu_tot_3yr is not None
+            and snu_tot_3yr > 10000
+            and snu_gen_avg is not None
+        ),
+    })
+
     return checks
 
 
@@ -333,8 +373,10 @@ if __name__ == "__main__":
     print("[1/4] Running real Microsoft Excel COM full recalculation & dynamic simulator test...")
     sim_test = run_excel_com_recalc_and_test()
     print(json.dumps(sim_test, ensure_ascii=False, indent=2))
+    if "지원제한(2028 일반고전용)" not in str(sim_test.get("ScenarioC_SNU_Jigyun", "")):
+        raise SystemExit("FAIL: Scenario C (D10=자사고) did not trigger 지원제한(2028 일반고전용) for 서울대 지역균형전형!")
 
-    print("\n[2/4] Auditing all 7 sheets for formula errors (#REF!, #NAME?, #VALUE!, #DIV/0!, #N/A, #NUM!)...")
+    print("\n[2/4] Auditing all 8 sheets for formula errors (#REF!, #NAME?, #VALUE!, #DIV/0!, #N/A, #NUM!)...")
     stats, errs = audit_formula_errors()
     print("Sheet stats:", json.dumps(stats, ensure_ascii=False, indent=2))
     print(f"Total formula errors: {len(errs)}")

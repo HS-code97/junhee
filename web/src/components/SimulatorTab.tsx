@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type {
   HakjongPosition,
+  HsTypeSummaryPayload,
   JeongsiJudgment,
   JeongsiSimRow,
   SimMode,
@@ -25,11 +26,13 @@ import {
   HIGH_SCHOOL_LABELS,
   JUDGMENT_STYLES,
   evaluateHakjongPosition,
+  evaluateHsStrategyBadge,
   evaluateJeongsiJudgment,
   evaluateSusiJudgment,
   formatSusiRangeLabel,
   getEffectiveStudentCumPct,
   matchesUnivSelection,
+  normalizeHighSchoolType,
 } from '../lib/simulatorEngine';
 import { ScoreControlPanel } from './ScoreControlPanel';
 import type { SelectedDetailTarget } from './DeptDetailSheet';
@@ -40,6 +43,7 @@ interface SimulatorTabProps {
   susiSim: SusiSimRow[];
   jeongsiSim: JeongsiSimRow[];
   profile: StudentProfile;
+  hsStats?: HsTypeSummaryPayload;
   onChangeProfile: (p: StudentProfile) => void;
   favorites: Set<string>;
   onToggleFavorite: (favKey: string) => void;
@@ -60,6 +64,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
   susiSim,
   jeongsiSim,
   profile,
+  hsStats,
   onChangeProfile,
   favorites,
   onToggleFavorite,
@@ -86,7 +91,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
   const bannerTimerRef = useRef<number | null>(null);
 
   const effectivePct = getEffectiveStudentCumPct(profile.grade5, profile.customCumPct);
-  const hsType = profile.highSchoolType ?? 'general';
+  const hsType = normalizeHighSchoolType(profile.highSchoolType);
   const hsLabel = HIGH_SCHOOL_LABELS[hsType];
 
   const resetPage = () => setVisibleCount(36);
@@ -98,7 +103,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
     resetPage();
 
     const nextEff = getEffectiveStudentCumPct(next.grade5, next.customCumPct);
-    const nextHs = HIGH_SCHOOL_LABELS[next.highSchoolType ?? 'general'].short;
+    const nextHs = HIGH_SCHOOL_LABELS[normalizeHighSchoolType(next.highSchoolType)].short;
     setAppliedBanner(
       `교내 5등급 ${next.grade5.toFixed(2)}등급(교내 상위 ${nextEff.toFixed(1)}% · ${nextHs}) · 전국 모의 백분위 ${next.mockPct.toFixed(1)} 기준으로 다시 비교했어요!`
     );
@@ -146,7 +151,9 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
           effectivePct,
           r.yrCnt,
           r.hsBias,
-          hsType
+          hsType,
+          r.genAdjPct,
+          r.eligFlag
         );
         const diffPct = r.reqPct !== null ? r.reqPct - effectivePct : null;
         return { ...r, judgment, diffPct, favKey: makeSusiFavKey(r) };
@@ -275,6 +282,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
       '내신 열세 구간': 3,
       '참고(단년도)': 4,
       '참고(컷미공개)': 5,
+      '지원제한(2028 일반고전용)': 6,
     };
 
     arr.sort((a, b) => {
@@ -349,6 +357,9 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
       }
       if ((judgmentCounts['참고(단년도)'] ?? 0) > 0) {
         base.push({ key: '참고(단년도)', label: '단년도 참고' });
+      }
+      if ((judgmentCounts['지원제한(2028 일반고전용)'] ?? 0) > 0) {
+        base.push({ key: '지원제한(2028 일반고전용)', label: '지원제한(일반고전용)' });
       }
       return base;
     }
@@ -540,30 +551,51 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
       {/* Mode-specific Guide Strip */}
       <div ref={resultAnchorRef}>
         {mode === 'gyogwa' ? (
-          <div className="flex items-start gap-2.5 rounded-2xl bg-white px-4 py-2.5 text-xs leading-relaxed text-[#494459] ring-1 ring-[#E6E4EE]">
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#D45D92]" />
-            <div>
-              <strong className="text-[#1F1B2C]">수시·교과 정량 비교 안내:</strong> 소속 고교 내 추정 석차(%)를 과거 9등급제 70%컷과 비교합니다.{' '}
-              <strong className="text-[#1F1B2C]">수능 최저학력기준 충족 여부·대학별 반영 교과 환산식</strong>에 따라 실제 결과가 달라지며, 1개년 단년도 데이터는 오해 방지를 위해 <strong className="text-[#1F1B2C]">단년도 참고</strong>로 분리했습니다.
-            </div>
-          </div>
-        ) : mode === 'hakjong' ? (
-          <div className="flex items-start justify-between gap-2.5 rounded-2xl bg-[#F6F2FF] px-4 py-3 text-xs leading-relaxed text-[#3F3563] ring-1 ring-[#DFD6F7]">
-            <div className="flex items-start gap-2.5">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#6350A8]" />
+          <div className="space-y-2">
+            <div className="flex items-start gap-2.5 rounded-2xl bg-white px-4 py-2.5 text-xs leading-relaxed text-[#494459] ring-1 ring-[#E6E4EE]">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#D45D92]" />
               <div>
-                <strong className="text-[#1F1B2C]">학종(학생부종합)은 ‘안정·적정’을 단정하지 않습니다:</strong>{' '}
-                대학 발표 70%컷에는 <strong className="text-[#1F1B2C]">일반고와 특목·자사고 합격자가 뒤섞여</strong> 있으며, 세특·과목선택·면접·수능최저가 합불을 좌우합니다.{' '}
-                현재 <strong>{hsLabel.label}</strong> 기준으로 내신 분포 위치만 참고하고, 카드를 눌러 <strong className="text-[#1F1B2C]">학종 자가진단 체크리스트</strong>를 함께 확인해 주세요.
+                <strong className="text-[#1F1B2C]">수시·교과 정량 비교 안내:</strong> 소속 고교 내 추정 석차(%)를 과거 9등급제 70%컷과 비교합니다.{' '}
+                <strong className="text-[#1F1B2C]">수능 최저학력기준 충족 여부·대학별 반영 교과 환산식</strong>에 따라 실제 결과가 달라지며, 1개년 단년도 데이터는 오해 방지를 위해 <strong className="text-[#1F1B2C]">단년도 참고</strong>로 분리했습니다.
               </div>
             </div>
-            <button
-              type="button"
-              onClick={onOpenPrinciple}
-              className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-extrabold text-[#5A4896] ring-1 ring-[#D8CEEF] hover:bg-[#EFEBFB]"
-            >
-              왜 그런가요?
-            </button>
+            {hsType !== 'general' && (
+              <div className="flex items-start gap-2.5 rounded-2xl bg-[#FDF8EE] px-4 py-2.5 text-xs leading-relaxed text-[#70490D] ring-1 ring-[#EFE0BE]">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#C9851C]" />
+                <div>
+                  <strong className="text-[#1F1B2C]">{hsLabel.label} 교과전형 전략 안내:</strong> 내신 경쟁이 치열한 {hsLabel.short} 학생은 순수 정량 교과보다{' '}
+                  <strong className="text-[#1F1B2C]">‘교과+서류’ 정성 혼합 전형</strong>(고려대·성균관대·경희대·건국대·동국대)이나{' '}
+                  <strong className="text-[#1F1B2C]">수시·종합(학종)</strong> 탭을 우선 검토하는 것이 현실적입니다.
+                </div>
+              </div>
+            )}
+          </div>
+        ) : mode === 'hakjong' ? (
+          <div className="space-y-2">
+            <div className="flex items-start justify-between gap-2.5 rounded-2xl bg-[#F6F2FF] px-4 py-3 text-xs leading-relaxed text-[#3F3563] ring-1 ring-[#DFD6F7]">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#6350A8]" />
+                <div>
+                  <strong className="text-[#1F1B2C]">학종(학생부종합)은 ‘안정·적정’을 단정하지 않습니다:</strong>{' '}
+                  대학별 학과×고교유형 70%컷은 교육부 지침상 비공개이므로 가짜 추정 컷을 만들지 않고,{' '}
+                  <strong className="text-[#1F1B2C]">대학알리미 4-자 실측 비율 + 50↔70컷 분포폭 + 전형 특성</strong>을 결합해{' '}
+                  <strong>{hsLabel.label}</strong> 맞춤 해석을 제공합니다.
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenPrinciple}
+                className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-extrabold text-[#5A4896] ring-1 ring-[#D8CEEF] hover:bg-[#EFEBFB]"
+              >
+                왜 그런가요?
+              </button>
+            </div>
+            <div className="flex items-start gap-2 rounded-2xl bg-white px-4 py-2 text-[11.5px] leading-relaxed text-[#494459] ring-1 ring-[#E6E4EE]">
+              <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#5A4896]" />
+              <span>
+                <strong className="text-[#1F1B2C]">{hsLabel.label} 수시 핵심 전략:</strong> {hsLabel.strategyTip}
+              </span>
+            </div>
           </div>
         ) : (
           <div className="flex items-start gap-2.5 rounded-2xl bg-white px-4 py-3 text-xs leading-relaxed text-[#494459] ring-1 ring-[#E6E4EE]">
@@ -810,9 +842,17 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
             const jSt = JUDGMENT_STYLES[r.judgment] ?? JUDGMENT_STYLES['참고(컷미공개)'];
             const isFav = favorites.has(r.favKey);
             const rangeInfo = formatSusiRangeLabel(r.diffPct);
+            const genAdj = r.genAdjPct ?? (r.hsBias === 'high' ? 4.0 : 0);
             const showGeneralWarning =
-              mode === 'hakjong' && hsType === 'general' && r.hsBias === 'high';
+              mode === 'hakjong' && hsType === 'general' && genAdj > 0;
             const isHighVariance = r.spread !== null && r.spread !== undefined && r.spread >= 0.5;
+            const strategyBadge = evaluateHsStrategyBadge(
+              r,
+              hsType,
+              mode === 'gyogwa' ? 'gyogwa' : 'hakjong',
+              effectivePct
+            );
+            const uHsStat = hsStats?.byUniv[r.u];
 
             return (
               <div
@@ -882,10 +922,25 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
                       <ChevronRight className="h-4 w-4 shrink-0 text-[#C4C0D2] group-hover:text-[#1F1B2C]" />
                     </div>
 
-                    {/* Admission Feature Tags */}
-                    {r.tags && r.tags.length > 0 && (
+                    {/* Admission Feature Tags + Official HS Ratio & Strategy Badge */}
+                    {(strategyBadge || (r.tags && r.tags.length > 0) || uHsStat || r.cutGap !== null && r.cutGap !== undefined) && (
                       <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                        {r.tags.map((tag) => (
+                        {strategyBadge && (
+                          <span
+                            className={`rounded-md px-1.5 py-0.5 text-[10px] font-extrabold ring-1 ${
+                              strategyBadge.tone === 'danger'
+                                ? 'bg-[#FEE2E2] text-[#991B1B] ring-[#FCA5A5]'
+                                : strategyBadge.tone === 'good'
+                                  ? 'bg-[#E8F6F1] text-[#1D6E5C] ring-[#BEE4D7]'
+                                  : strategyBadge.tone === 'info'
+                                    ? 'bg-[#EFEBFB] text-[#4A3B82] ring-[#D4C8F2]'
+                                    : 'bg-[#FDF5E4] text-[#8F5B10] ring-[#F2D7A4]'
+                            }`}
+                          >
+                            {strategyBadge.label}
+                          </span>
+                        )}
+                        {r.tags?.map((tag) => (
                           <span
                             key={tag}
                             className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
@@ -893,24 +948,39 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
                                 ? 'bg-[#FCEEF4] text-[#A23567]'
                                 : tag === '교과+서류'
                                   ? 'bg-[#EFEBFB] text-[#5A4896]'
-                                  : 'bg-[#F3F2F7] text-[#5F5A70]'
+                                  : tag === '2028 일반고전용'
+                                    ? 'bg-[#E8F6F1] text-[#1D6E5C]'
+                                    : 'bg-[#F3F2F7] text-[#5F5A70]'
                             }`}
                           >
                             {tag}
                           </span>
                         ))}
+                        {uHsStat && (
+                          <span className="rounded-md bg-[#F6F5FA] px-1.5 py-0.5 text-[10px] font-semibold text-[#5D5670] ring-1 ring-[#E4E2EC] tabular-nums">
+                            일반고 {uHsStat.generalPct.toFixed(0)}% · 자사/특목 {uHsStat.nonGenCorePct.toFixed(0)}%
+                          </span>
+                        )}
+                        {r.cutGap !== null && r.cutGap !== undefined && (
+                          <span className="rounded-md bg-[#F3F2F7] px-1.5 py-0.5 text-[10px] font-semibold text-[#5F5A70] tabular-nums">
+                            50↔70폭 {r.cutGap.toFixed(2)}
+                          </span>
+                        )}
                       </div>
                     )}
                   </div>
                 </div>
 
-                {/* General High School Bias Warning for High-Bias Hakjong */}
+                {/* General High School Empirical Bias Warning for Mixed Hakjong */}
                 {showGeneralWarning && (
                   <div className="mt-2.5 flex items-start gap-1.5 rounded-xl bg-[#FDF5E4] px-2.5 py-1.5 text-[11px] font-semibold leading-snug text-[#84530C] ring-1 ring-[#F2D7A4]">
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#C9851C]" />
                     <span>
-                      특목·자사고 포함 70%컷입니다. 일반고 실제 합격선은 통상{' '}
-                      <strong>0.5~1.0등급 더 높게</strong> 형성되니 보수적으로 참고하세요.
+                      {uHsStat
+                        ? `대학알리미 실측 자사·특목·영재 비율 ${uHsStat.nonGenCorePct.toFixed(1)}%${r.cutGap !== null && r.cutGap !== undefined ? ` · 50↔70폭 ${r.cutGap.toFixed(2)}등급` : ''}. `
+                        : ''}
+                      일반고 실제 합격선은 전체 70%컷보다 높게 형성되어{' '}
+                      <strong>실증 보수 보정 -{genAdj.toFixed(1)}%p</strong>가 반영되었습니다.
                     </span>
                   </div>
                 )}
