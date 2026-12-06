@@ -2947,6 +2947,17 @@ def parse_all_official() -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], Li
         all_jeongsi.extend(j)
         all_extra.extend(e)
 
+    # 신규 20개교 (거점국립대 9 + 교대 10 + 한국교원대 1) 공식 파서 통합
+    try:
+        from parse_official_national20 import parse_all_official_national20
+        n20 = parse_all_official_national20()
+        for name, (s, j, e) in n20.items():
+            all_susi.extend(s)
+            all_jeongsi.extend(j)
+            all_extra.extend(e)
+    except Exception as exc:
+        print(f"  [WARN] parse_official_national20 failed: {exc}")
+
     return all_susi, all_jeongsi, all_extra
 
 

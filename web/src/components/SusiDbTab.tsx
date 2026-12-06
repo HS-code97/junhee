@@ -4,6 +4,7 @@ import type { SusiRawRow } from '../types';
 import type { SelectedDetailTarget } from './DeptDetailSheet';
 import { UnivDropdown } from './UnivDropdown';
 import { UnivLogo } from './UnivLogo';
+import { matchesUnivSelection } from '../lib/simulatorEngine';
 
 interface SusiDbTabProps {
   universities: string[];
@@ -67,7 +68,7 @@ export const SusiDbTab: React.FC<SusiDbTabProps> = ({
     if (!rows) return [];
     const list = rows.filter((r) => {
       if (yearFilter !== '전체' && String(r.yr) !== yearFilter) return false;
-      if (univFilter !== '전체' && r.u !== univFilter) return false;
+      if (!matchesUnivSelection(r.u, univFilter)) return false;
       if (typeFilter !== '전체' && r.t !== typeFilter) return false;
       if (trackFilter !== '전체' && r.tr !== trackFilter) return false;
       if (!matchesSource(r.src)) return false;

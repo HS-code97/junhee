@@ -202,6 +202,8 @@ export interface SimMetaPayload {
     batch1: string[];
     batch2: string[];
     batch3?: string[];
+    batch4?: string[];
+    batch5?: string[];
   };
   dashboard: DashboardUnivRow[];
   reform2028: Reform2028Item[];

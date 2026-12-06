@@ -18,6 +18,7 @@ import type {
 import {
   EXCEL_DOWNLOAD_FILENAME,
   EXCEL_DOWNLOAD_URL,
+  matchesUnivSelection,
 } from '../lib/simulatorEngine';
 import { UnivLogo } from './UnivLogo';
 
@@ -49,12 +50,12 @@ export const Reform2028Tab: React.FC<Reform2028TabProps> = ({
   const filteredReform =
     univFilter === '전체'
       ? reform2028
-      : reform2028.filter((item) => item.대학명 === univFilter);
+      : reform2028.filter((item) => matchesUnivSelection(item.대학명, univFilter));
 
   const extraUnivList =
     univFilter === '전체'
       ? universities
-      : universities.filter((u) => u === univFilter);
+      : universities.filter((u) => matchesUnivSelection(u, univFilter));
 
   return (
     <div className="space-y-4">
@@ -107,16 +108,36 @@ export const Reform2028Tab: React.FC<Reform2028TabProps> = ({
               현 고1(2029학년도 대학 입학 예정) 직접 적용 구조
             </span>
             <h2 className="mt-1.5 text-lg font-extrabold tracking-tight text-[#1F1B2C]">
-              수도권 22개 대학 2028학년도 전형 시행계획 핵심 변화
+              전국 주요 42개 대학 2028학년도 전형 시행계획 핵심 변화
             </h2>
             <p className="mt-1 text-xs font-medium text-[#4E4766] leading-relaxed">
               내신 5등급제 전환에 따른 교과 서류평가 확대, 정시 학생부 반영 신설, 통합수능 반영 변화와 현 고1 학생을 위한 대학별 준비 포인트를 정리했어요.
             </p>
           </div>
 
-          {/* Univ Filter Chips — Solid dark active pill */}
+          {/* Univ Group + Filter Chips — Solid dark active pill */}
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
-            {['전체', ...universities].map((u) => (
+            {[
+              { key: '전체', label: '전체 42' },
+              { key: 'GROUP:수도권', label: '수도권 22' },
+              { key: 'GROUP:거점국립', label: '거점국립 10' },
+              { key: 'GROUP:교대·교원', label: '교대·교원 11' },
+            ].map((g) => (
+              <button
+                key={g.key}
+                type="button"
+                onClick={() => setUnivFilter(g.key)}
+                className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
+                  univFilter === g.key
+                    ? 'bg-[#4C3F91] text-white'
+                    : 'bg-[#EFEBFB] text-[#4C3F91] ring-1 ring-[#DDD6F3] hover:bg-[#E4DBFA]'
+                }`}
+              >
+                {g.label}
+              </button>
+            ))}
+            <span className="mx-0.5 h-4 w-px shrink-0 bg-[#E4E2EC]" />
+            {universities.map((u) => (
               <button
                 key={u}
                 type="button"

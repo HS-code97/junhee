@@ -21,6 +21,8 @@ from schema_utils import (
     UNIV_BATCH_1,
     UNIV_BATCH_2,
     UNIV_BATCH_3,
+    UNIV_BATCH_4,
+    UNIV_BATCH_5,
     UNIV_FULL_NAMES,
     INTERMEDIATE_DIR,
     OUTPUT_DIR,
@@ -158,6 +160,8 @@ def infer_susi_meta(u: str, t: str, adm: str, dept: str) -> Dict[str, Any]:
     has_holistic_in_gyogwa = t == "교과" and u in {"고려대", "건국대", "경희대", "동국대", "성균관대"}
 
     tags: List[str] = []
+    if any(k in a for k in ("지역인재", "강원인재", "강원교육인재", "광주인재", "전남인재", "교과지역")):
+        tags.append("지역인재")
     if high_school_bias == "high":
         tags.append("특목·자사 강세")
     if has_holistic_in_gyogwa:
@@ -550,7 +554,7 @@ def main():
             "note": j_note_map.get(k_base, ""),
         })
 
-    reform_path = INTERMEDIATE_DIR / "2028_시행계획_22개교.json"
+    reform_path = INTERMEDIATE_DIR / "2028_시행계획_42개교.json"
     reform_data = json.loads(reform_path.read_text(encoding="utf-8")) if reform_path.exists() else []
     log_path = INTERMEDIATE_DIR / "collection_log.json"
     log_data = json.loads(log_path.read_text(encoding="utf-8")) if log_path.exists() else {}
@@ -566,7 +570,13 @@ def main():
         j25 = int(((df_jeongsi["대학명"] == u) & (df_jeongsi["학년도"] == 2025)).sum())
         j26 = int(((df_jeongsi["대학명"] == u) & (df_jeongsi["학년도"] == 2026)).sum())
         dashboard_rows.append({
-            "batch": "Batch 1" if u in UNIV_BATCH_1 else ("Batch 2" if u in UNIV_BATCH_2 else "Batch 3"),
+            "batch": (
+                "Batch 1" if u in UNIV_BATCH_1 else
+                "Batch 2" if u in UNIV_BATCH_2 else
+                "Batch 3" if u in UNIV_BATCH_3 else
+                "거점국립" if u in UNIV_BATCH_4 else
+                "교대·교원"
+            ),
             "univ": u,
             "fullName": UNIV_FULL_NAMES.get(u, u),
             "s24": s24,
@@ -599,6 +609,8 @@ def main():
             "batch1": UNIV_BATCH_1,
             "batch2": UNIV_BATCH_2,
             "batch3": UNIV_BATCH_3,
+            "batch4": UNIV_BATCH_4,
+            "batch5": UNIV_BATCH_5,
         },
         "dashboard": dashboard_rows,
         "reform2028": reform_data,
@@ -624,12 +636,13 @@ def main():
         json.dumps(log_data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
     )
 
-    xlsx_src = OUTPUT_DIR / "수도권22개대학_3개년입결_2029맞춤DB.xlsx"
-    old_dl = DOWNLOAD_OUT_DIR / "seoul13_2029_admissions_db.xlsx"
-    if old_dl.exists():
-        old_dl.unlink()
+    xlsx_src = OUTPUT_DIR / "전국주요42개대학_3개년입결_2029맞춤DB.xlsx"
+    for old_name in ("seoul13_2029_admissions_db.xlsx", "metro22_2029_admissions_db.xlsx"):
+        old_dl = DOWNLOAD_OUT_DIR / old_name
+        if old_dl.exists():
+            old_dl.unlink()
     if xlsx_src.exists():
-        shutil.copy2(xlsx_src, DOWNLOAD_OUT_DIR / "metro22_2029_admissions_db.xlsx")
+        shutil.copy2(xlsx_src, DOWNLOAD_OUT_DIR / "national42_2029_admissions_db.xlsx")
 
     for fn in ["sim_meta_2029.json", "susi_raw.json", "jeongsi_raw.json", "univ_extra.json", "collection_log.json"]:
         p = DATA_OUT_DIR / fn

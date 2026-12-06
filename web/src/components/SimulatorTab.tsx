@@ -29,6 +29,7 @@ import {
   evaluateSusiJudgment,
   formatSusiRangeLabel,
   getEffectiveStudentCumPct,
+  matchesUnivSelection,
 } from '../lib/simulatorEngine';
 import { ScoreControlPanel } from './ScoreControlPanel';
 import type { SelectedDetailTarget } from './DeptDetailSheet';
@@ -166,7 +167,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
     return gyogwaEvaluated.filter((r) => {
       if (r.judgment === '상향') return false;
       if (onlyFavs && !favorites.has(r.favKey)) return false;
-      if (univFilter !== '전체' && r.u !== univFilter) return false;
+      if (!matchesUnivSelection(r.u, univFilter)) return false;
       if (trackFilter !== '전체' && r.tr !== trackFilter) return false;
       if (
         qNorm &&
@@ -184,7 +185,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
     return hakjongEvaluated.filter((r) => {
       if (r.judgment === '내신 열세 구간') return false;
       if (onlyFavs && !favorites.has(r.favKey)) return false;
-      if (univFilter !== '전체' && r.u !== univFilter) return false;
+      if (!matchesUnivSelection(r.u, univFilter)) return false;
       if (trackFilter !== '전체' && r.tr !== trackFilter) return false;
       if (
         qNorm &&
@@ -202,7 +203,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
     return jeongsiEvaluated.filter((r) => {
       if (r.judgment === '상향') return false;
       if (onlyFavs && !favorites.has(r.favKey)) return false;
-      if (univFilter !== '전체' && r.u !== univFilter) return false;
+      if (!matchesUnivSelection(r.u, univFilter)) return false;
       if (trackFilter !== '전체' && r.tr !== trackFilter) return false;
       if (gunFilter !== '전체' && r.gun !== gunFilter) return false;
       if (
@@ -393,7 +394,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
               2029학년도 현 고1 입결 비교 시뮬레이터
             </span>
             <h2 className="mt-1.5 text-[17px] sm:text-lg font-extrabold tracking-tight text-[#1F1B2C]">
-              전형 특성에 맞게 수도권 22개교 입결 비교하기
+              전형 특성에 맞게 전국 주요 42개교 입결 비교하기
             </h2>
           </div>
           <button
@@ -656,9 +657,35 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
           })}
         </div>
 
-        {/* University Horizontal Chips */}
+        {/* University Group + Horizontal Chips */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-          {['전체', ...universities].map((u) => {
+          {[
+            { key: '전체', label: '전체 42' },
+            { key: 'GROUP:수도권', label: '수도권 22' },
+            { key: 'GROUP:거점국립', label: '거점국립 10' },
+            { key: 'GROUP:교대·교원', label: '교대·교원 11' },
+          ].map((g) => {
+            const active = univFilter === g.key;
+            return (
+              <button
+                key={g.key}
+                type="button"
+                onClick={() => {
+                  setUnivFilter(g.key);
+                  resetPage();
+                }}
+                className={`shrink-0 rounded-xl px-2.5 py-1 text-xs font-extrabold transition ${
+                  active
+                    ? 'bg-[#4C3F91] text-white shadow-xs'
+                    : 'bg-[#EFEBFB] text-[#4C3F91] ring-1 ring-[#DDD6F3] hover:bg-[#E4DBFA]'
+                }`}
+              >
+                {g.label}
+              </button>
+            );
+          })}
+          <span className="mx-0.5 h-4 w-px shrink-0 bg-[#E4E2EC]" />
+          {universities.map((u) => {
             const active = univFilter === u;
             return (
               <button

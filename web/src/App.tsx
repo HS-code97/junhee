@@ -31,14 +31,14 @@ import {
   grade5ToCumPct,
 } from './lib/simulatorEngine';
 
-const STORAGE_PROFILE_KEY = 'admissions2029_profile_v1';
+const STORAGE_PROFILE_KEY = 'admissions2029_profile_v2';
 const STORAGE_FAV_KEY = 'admissions2029_favs_v1';
 const STORAGE_SKIP_INTRO_KEY = 'admissions2029_skip_intro_v1';
 
 const DEFAULT_PROFILE: StudentProfile = {
-  grade5: 1.15,
-  customCumPct: 7.5,
-  mockPct: 94.0,
+  grade5: 1.65,
+  customCumPct: 16.0,
+  mockPct: 84.0,
   highSchoolType: 'general',
 };
 

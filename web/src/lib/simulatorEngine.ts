@@ -356,7 +356,56 @@ export const UNIV_THEMES: Record<string, UnivTheme> = {
   서울과기대: { ...DEFAULT_BADGE, accent: '#003A70', shortMark: '과', logoFile: 'seoultech.png' },
   아주대: { ...DEFAULT_BADGE, accent: '#0054A6', shortMark: '아', logoFile: 'ajou.png' },
   인하대: { ...DEFAULT_BADGE, accent: '#005BAC', shortMark: '인', logoFile: 'inha.png' },
+  // 지방 거점국립대 9개교 (서울대 포함 10개교)
+  강원대: { ...DEFAULT_BADGE, accent: '#004A98', shortMark: '강', logoFile: '' },
+  충북대: { ...DEFAULT_BADGE, accent: '#8E1B3A', shortMark: '충북', logoFile: '' },
+  충남대: { ...DEFAULT_BADGE, accent: '#003F87', shortMark: '충남', logoFile: '' },
+  전북대: { ...DEFAULT_BADGE, accent: '#5B2C6F', shortMark: '전북', logoFile: '' },
+  전남대: { ...DEFAULT_BADGE, accent: '#006B3F', shortMark: '전남', logoFile: '' },
+  경북대: { ...DEFAULT_BADGE, accent: '#C8102E', shortMark: '경북', logoFile: '' },
+  부산대: { ...DEFAULT_BADGE, accent: '#004B8D', shortMark: '부산', logoFile: '' },
+  경상국립대: { ...DEFAULT_BADGE, accent: '#0066B3', shortMark: '경상', logoFile: '' },
+  제주대: { ...DEFAULT_BADGE, accent: '#005A8B', shortMark: '제주', logoFile: '' },
+  // 전국 교대 10개교 + 한국교원대 1개교
+  서울교대: { ...DEFAULT_BADGE, accent: '#1B365D', shortMark: '서교', logoFile: '' },
+  경인교대: { ...DEFAULT_BADGE, accent: '#005BAC', shortMark: '경인', logoFile: '' },
+  춘천교대: { ...DEFAULT_BADGE, accent: '#007A53', shortMark: '춘교', logoFile: '' },
+  청주교대: { ...DEFAULT_BADGE, accent: '#0054A6', shortMark: '청교', logoFile: '' },
+  공주교대: { ...DEFAULT_BADGE, accent: '#004E89', shortMark: '공교', logoFile: '' },
+  전주교대: { ...DEFAULT_BADGE, accent: '#1E6091', shortMark: '전교', logoFile: '' },
+  광주교대: { ...DEFAULT_BADGE, accent: '#2D6A4F', shortMark: '광교', logoFile: '' },
+  대구교대: { ...DEFAULT_BADGE, accent: '#005F73', shortMark: '대교', logoFile: '' },
+  부산교대: { ...DEFAULT_BADGE, accent: '#0A4D8C', shortMark: '부교', logoFile: '' },
+  진주교대: { ...DEFAULT_BADGE, accent: '#1D4E89', shortMark: '진교', logoFile: '' },
+  한국교원대: { ...DEFAULT_BADGE, accent: '#003876', shortMark: '교원', logoFile: '' },
 };
 
-export const EXCEL_DOWNLOAD_URL = `${import.meta.env.BASE_URL}downloads/metro22_2029_admissions_db.xlsx`;
-export const EXCEL_DOWNLOAD_FILENAME = '수도권22개대학_3개년입결_2029맞춤DB.xlsx';
+export type UnivGroupKey = '전체' | '수도권' | '거점국립' | '교대·교원';
+
+export const METRO_22_SET = new Set([
+  '서울대', '연세대', '고려대', '서강대', '성균관대', '한양대',
+  '이화여대', '중앙대', '경희대', '한국외대', '서울시립대', '건국대',
+  '동국대', '홍익대', '숙명여대', '국민대', '숭실대', '세종대',
+  '단국대', '서울과기대', '아주대', '인하대',
+]);
+
+export const FLAGSHIP_NATIONAL_SET = new Set([
+  '서울대', '강원대', '충북대', '충남대', '전북대', '전남대',
+  '경북대', '부산대', '경상국립대', '제주대',
+]);
+
+export const EDU_UNIV_SET = new Set([
+  '서울교대', '경인교대', '춘천교대', '청주교대', '공주교대',
+  '전주교대', '광주교대', '대구교대', '부산교대', '진주교대', '한국교원대',
+]);
+
+export function matchesUnivSelection(univ: string, selected: string): boolean {
+  if (!selected || selected === '전체') return true;
+  if (selected === 'GROUP:수도권') return METRO_22_SET.has(univ);
+  if (selected === 'GROUP:거점국립') return FLAGSHIP_NATIONAL_SET.has(univ);
+  if (selected === 'GROUP:교대·교원') return EDU_UNIV_SET.has(univ);
+  return univ === selected;
+}
+
+export const EXCEL_DOWNLOAD_URL = `${import.meta.env.BASE_URL}downloads/national42_2029_admissions_db.xlsx`;
+export const EXCEL_DOWNLOAD_FILENAME = '전국주요42개대학_3개년입결_2029맞춤DB.xlsx';

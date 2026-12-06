@@ -16,7 +16,7 @@ import pymupdf
 
 from schema_utils import ALL_UNIVS, BASE_DIR, RAW_DIR, OUTPUT_DIR
 
-XLSX_PATH = OUTPUT_DIR / "수도권22개대학_3개년입결_2029맞춤DB.xlsx"
+XLSX_PATH = OUTPUT_DIR / "전국주요42개대학_3개년입결_2029맞춤DB.xlsx"
 
 ERROR_TOKENS = {"#REF!", "#NAME?", "#VALUE!", "#DIV/0!", "#NUM!", "#N/A", "#NULL!"}
 

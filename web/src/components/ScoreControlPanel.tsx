@@ -32,6 +32,35 @@ const clampGrade5 = (v: number) => Math.round(Math.max(1.0, Math.min(5.0, v)) * 
 const clampCumPct = (v: number) => Math.round(Math.max(0.1, Math.min(100.0, v)) * 10) / 10;
 const clampMockPct = (v: number) => Math.round(Math.max(0.0, Math.min(100.0, v)) * 10) / 10;
 
+const MODE_BUTTON_THEMES: Record<
+  SimMode,
+  {
+    stepBtn: string;
+    submitBtn: string;
+    submitRing: string;
+    badgeBg: string;
+  }
+> = {
+  gyogwa: {
+    stepBtn: 'bg-[#D44685] hover:bg-[#BE3A74]',
+    submitBtn: 'bg-gradient-to-b from-[#EB67A1] to-[#D44685] hover:from-[#E05592] hover:to-[#BE3A74]',
+    submitRing: 'ring-2 ring-[#F2C3D8] shadow-sm',
+    badgeBg: 'bg-[#FCEEF4] text-[#B53F74] ring-1 ring-[#F2C3D8]',
+  },
+  hakjong: {
+    stepBtn: 'bg-[#5D49A6] hover:bg-[#4D3B91]',
+    submitBtn: 'bg-gradient-to-b from-[#7B66C9] to-[#5D49A6] hover:from-[#6C56BB] hover:to-[#4D3B91]',
+    submitRing: 'ring-2 ring-[#D4C8F2] shadow-sm',
+    badgeBg: 'bg-[#EFEBFB] text-[#5A4896] ring-1 ring-[#D4C8F2]',
+  },
+  jeongsi: {
+    stepBtn: 'bg-[#148C7E] hover:bg-[#10786C]',
+    submitBtn: 'bg-gradient-to-b from-[#20B2A0] to-[#148C7E] hover:from-[#1A9E8E] hover:to-[#10786C]',
+    submitRing: 'ring-2 ring-[#A9E0D9] shadow-sm',
+    badgeBg: 'bg-[#E3F5F3] text-[#0E7D70] ring-1 ring-[#A9E0D9]',
+  },
+};
+
 export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, profile, onApply }) => {
   const [expanded, setExpanded] = useState(true);
   const [showCalc, setShowCalc] = useState(false);
@@ -80,6 +109,7 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
     hsType !== (profile.highSchoolType ?? 'general');
 
   const isSusiMode = mode === 'gyogwa' || mode === 'hakjong';
+  const modeTheme = MODE_BUTTON_THEMES[mode];
 
   // Direction 1: 5등급제 내신 평균 변경 -> 추정 상위 누적(%) 즉시 연동
   const applyGrade5Change = (nextVal: number) => {
@@ -139,9 +169,9 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
   };
 
   const handleResetDefaults = () => {
-    setG5Text('1.15');
-    setCumText('7.5');
-    setMockText('94.0');
+    setG5Text('1.65');
+    setCumText('16.0');
+    setMockText('84.0');
     setHsType('general');
   };
 
@@ -170,7 +200,7 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
                 <span
                   className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold ${
                     hasChanges
-                      ? 'bg-[#FCEEF4] text-[#B53F74] ring-1 ring-[#F2C3D8]'
+                      ? modeTheme.badgeBg
                       : 'bg-[#F2F1F7] text-[#5F5A70]'
                   }`}
                 >
@@ -245,7 +275,7 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
                       type="button"
                       aria-label="내신 평균 0.05 감소"
                       onClick={() => applyGrade5Change(parsedG5 - 0.05)}
-                      className="cursor-pointer h-9 w-9 shrink-0 rounded-xl bg-[#D45D92] text-base font-extrabold text-white shadow-xs transition hover:bg-[#BE4B7E] active:scale-95"
+                      className={`cursor-pointer h-9 w-9 shrink-0 rounded-xl ${modeTheme.stepBtn} text-base font-extrabold text-white shadow-xs transition active:scale-95`}
                     >
                       -
                     </button>
@@ -265,7 +295,7 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
                       type="button"
                       aria-label="내신 평균 0.05 증가"
                       onClick={() => applyGrade5Change(parsedG5 + 0.05)}
-                      className="cursor-pointer h-9 w-9 shrink-0 rounded-xl bg-[#D45D92] text-base font-extrabold text-white shadow-xs transition hover:bg-[#BE4B7E] active:scale-95"
+                      className={`cursor-pointer h-9 w-9 shrink-0 rounded-xl ${modeTheme.stepBtn} text-base font-extrabold text-white shadow-xs transition active:scale-95`}
                     >
                       +
                     </button>
@@ -286,7 +316,7 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
                         type="button"
                         aria-label="상위 누적 0.5% 감소"
                         onClick={() => applyCumPctChange(parsedCum - 0.5)}
-                        className="cursor-pointer h-7 w-7 shrink-0 rounded-lg bg-[#D45D92] text-sm font-extrabold text-white shadow-xs transition hover:bg-[#BE4B7E] active:scale-95"
+                        className={`cursor-pointer h-7 w-7 shrink-0 rounded-lg ${modeTheme.stepBtn} text-sm font-extrabold text-white shadow-xs transition active:scale-95`}
                       >
                         -
                       </button>
@@ -306,7 +336,7 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
                         type="button"
                         aria-label="상위 누적 0.5% 증가"
                         onClick={() => applyCumPctChange(parsedCum + 0.5)}
-                        className="cursor-pointer h-7 w-7 shrink-0 rounded-lg bg-[#D45D92] text-sm font-extrabold text-white shadow-xs transition hover:bg-[#BE4B7E] active:scale-95"
+                        className={`cursor-pointer h-7 w-7 shrink-0 rounded-lg ${modeTheme.stepBtn} text-sm font-extrabold text-white shadow-xs transition active:scale-95`}
                       >
                         +
                       </button>
@@ -394,7 +424,7 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
                       type="button"
                       aria-label="모의 백분위 0.5 감소"
                       onClick={() => stepMockPct(-0.5)}
-                      className="cursor-pointer h-9 w-9 shrink-0 rounded-xl bg-[#D45D92] text-base font-extrabold text-white shadow-xs transition hover:bg-[#BE4B7E] active:scale-95"
+                      className={`cursor-pointer h-9 w-9 shrink-0 rounded-xl ${modeTheme.stepBtn} text-base font-extrabold text-white shadow-xs transition active:scale-95`}
                     >
                       -
                     </button>
@@ -414,7 +444,7 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
                       type="button"
                       aria-label="모의 백분위 0.5 증가"
                       onClick={() => stepMockPct(0.5)}
-                      className="cursor-pointer h-9 w-9 shrink-0 rounded-xl bg-[#D45D92] text-base font-extrabold text-white shadow-xs transition hover:bg-[#BE4B7E] active:scale-95"
+                      className={`cursor-pointer h-9 w-9 shrink-0 rounded-xl ${modeTheme.stepBtn} text-base font-extrabold text-white shadow-xs transition active:scale-95`}
                     >
                       +
                     </button>
@@ -494,7 +524,7 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
                         applyCumPctChange(zResult.topPct);
                         setShowCalc(false);
                       }}
-                      className="rounded-xl bg-[#D45D92] px-3 py-1 text-xs font-bold text-white transition hover:bg-[#BE4B7E]"
+                      className={`rounded-xl ${modeTheme.stepBtn} px-3 py-1 text-xs font-bold text-white transition`}
                     >
                       수시 기준에 적용
                     </button>
@@ -515,7 +545,7 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
                 <button
                   type="button"
                   onClick={handleResetDefaults}
-                  title="기본 성적(1.15등급 / 상위 7.5% / 모의 94.0)으로 되돌리기"
+                  title="기본 성적(1.65등급 / 상위 16.0% / 모의 84.0)으로 되돌리기"
                   className="inline-flex h-10 items-center justify-center gap-1 rounded-xl bg-[#F3F2F7] px-3 text-xs font-bold text-[#494459] ring-1 ring-[#E4E2EC] transition hover:bg-[#EAE8F2] active:scale-95"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
@@ -523,8 +553,8 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
                 </button>
                 <button
                   type="submit"
-                  className={`flex-1 sm:flex-initial inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#D45D92] px-5 text-xs font-extrabold text-white transition hover:bg-[#BE4B7E] active:scale-[0.98] ${
-                    hasChanges ? 'ring-2 ring-[#F2C3D8] shadow-sm' : ''
+                  className={`flex-1 sm:flex-initial inline-flex h-10 items-center justify-center gap-1.5 rounded-xl ${modeTheme.submitBtn} px-5 text-xs font-extrabold text-white transition active:scale-[0.98] ${
+                    hasChanges ? modeTheme.submitRing : ''
                   }`}
                 >
                   <Search className="h-3.5 w-3.5" />

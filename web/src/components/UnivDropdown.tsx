@@ -47,6 +47,11 @@ export const UnivDropdown: React.FC<UnivDropdownProps> = ({
   }, [universities, search]);
 
   const isSelected = value !== '전체';
+  const displayLabel = !isSelected
+    ? '대학교: 전체'
+    : value.startsWith('GROUP:')
+    ? `${value.replace('GROUP:', '')} 전체`
+    : value;
 
   const handleSelect = (univ: string) => {
     onChange(univ);
@@ -71,8 +76,8 @@ export const UnivDropdown: React.FC<UnivDropdownProps> = ({
         }`}
       >
         <Building2 className="h-3.5 w-3.5 shrink-0 opacity-85" />
-        <span className="max-w-[110px] truncate">
-          {isSelected ? value : '대학교: 전체'}
+        <span className="max-w-[125px] truncate">
+          {displayLabel}
         </span>
         <ChevronDown
           className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${
@@ -109,6 +114,30 @@ export const UnivDropdown: React.FC<UnivDropdownProps> = ({
               </button>
             )}
           </div>
+
+          {/* Quick university group pills */}
+          {!search.trim() && (
+            <div className="mb-1.5 grid grid-cols-3 gap-1">
+              {[
+                { key: 'GROUP:수도권', label: '수도권 22' },
+                { key: 'GROUP:거점국립', label: '거점국립 10' },
+                { key: 'GROUP:교대·교원', label: '교대·교원 11' },
+              ].map((g) => (
+                <button
+                  key={g.key}
+                  type="button"
+                  onClick={() => handleSelect(g.key)}
+                  className={`rounded-lg px-1.5 py-1 text-[10.5px] font-bold transition whitespace-nowrap ${
+                    value === g.key
+                      ? 'bg-[#1F1B2C] text-white'
+                      : 'bg-[#F3F2F7] text-[#494459] hover:bg-[#E7E4F3]'
+                  }`}
+                >
+                  {g.label}
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Scrollable university list */}
           <div className="max-h-60 overflow-y-auto soft-scrollbar space-y-0.5 pr-0.5">

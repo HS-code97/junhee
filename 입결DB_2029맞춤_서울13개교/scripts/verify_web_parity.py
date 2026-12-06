@@ -9,7 +9,7 @@ from pathlib import Path
 import openpyxl
 
 REPO_ROOT = Path(r"c:/Vibe Coding/23. junhee")
-XLSX_PATH = REPO_ROOT / "입결DB_2029맞춤_서울13개교" / "output" / "수도권22개대학_3개년입결_2029맞춤DB.xlsx"
+XLSX_PATH = REPO_ROOT / "입결DB_2029맞춤_서울13개교" / "output" / "전국주요42개대학_3개년입결_2029맞춤DB.xlsx"
 SIM_JSON_PATH = REPO_ROOT / "web" / "public" / "data" / "sim_meta_2029.json"
 
 

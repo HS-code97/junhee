@@ -45,7 +45,7 @@ export const Header: React.FC<HeaderProps> = ({
               </span>
             </div>
             <p className="truncate text-[11px] font-medium text-[#7A748A] whitespace-nowrap">
-              수도권 22개교 · 5등급제·통합수능 맞춤 DB
+              전국 주요 42개교 · 수도권·거점국립·교대·교원대
             </p>
           </div>
         </button>

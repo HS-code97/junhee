@@ -24,7 +24,8 @@ from openpyxl.formatting.rule import CellIsRule
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from schema_utils import (
-    ALL_UNIVS, UNIV_BATCH_1, UNIV_BATCH_2, UNIV_BATCH_3, BASE_DIR, INTERMEDIATE_DIR, OUTPUT_DIR,
+    ALL_UNIVS, UNIV_BATCH_1, UNIV_BATCH_2, UNIV_BATCH_3, UNIV_BATCH_4, UNIV_BATCH_5,
+    BASE_DIR, INTERMEDIATE_DIR, OUTPUT_DIR,
     SUSI_COLUMNS, JEONGSI_COLUMNS, REFORM_2028_COLUMNS, UNIV_EXTRA_COLUMNS, clean_str
 )
 
@@ -293,14 +294,14 @@ def build_dashboard_sheet(ws, n_susi: int, n_jeongsi: int, n_extra: int, log_dat
     guide_r = tot_r + 2
 
     ws.merge_cells("A1:O1")
-    ws["A1"] = f"수도권 주요 {n_univ}개 대학 3개년(2024~2026) 입결 & 2029학년도(현 고1) 맞춤형 통합 DB"
+    ws["A1"] = f"전국 주요 {n_univ}개 대학 (수도권 22 · 거점국립 9 · 교대·교원 11) 3개년(2024~2026) 입결 & 2029 맞춤형 통합 DB"
     ws["A1"].font = Font(name=FONT_NAME, size=15, bold=True, color="FFFFFF")
     ws["A1"].fill = PatternFill("solid", fgColor=NAVY)
     ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[1].height = 36
 
     ws.merge_cells("A2:O2")
-    ws["A2"] = "원칙: 대학 입학처 공식 PDF/통계 최우선 반영 + 대입정보포털 어디가(adiga.kr) 보완 | 서울 본캠퍼스 및 단국대(죽전) 정원 내 일반전형 기준"
+    ws["A2"] = "원칙: 대학 입학처 공식 PDF/XLSX 최우선 반영 + 대입정보포털 어디가(adiga.kr) 2순위 보완 | 각 대학 본캠퍼스 정원 내 일반·지역인재전형 기준"
     ws["A2"].font = Font(name=FONT_NAME, size=9.5, italic=True, color="334155")
     ws["A2"].fill = PatternFill("solid", fgColor=LIGHT_BLUE)
     ws["A2"].alignment = Alignment(horizontal="center", vertical="center")
@@ -351,7 +352,16 @@ def build_dashboard_sheet(ws, n_susi: int, n_jeongsi: int, n_extra: int, log_dat
     univ_logs = log_data.get("universities", {})
 
     for idx, u in enumerate(ALL_UNIVS, start=8):
-        batch = "Batch 1" if u in UNIV_BATCH_1 else ("Batch 2" if u in UNIV_BATCH_2 else "Batch 3")
+        if u in UNIV_BATCH_1:
+            batch = "수도권 B1"
+        elif u in UNIV_BATCH_2:
+            batch = "수도권 B2"
+        elif u in UNIV_BATCH_3:
+            batch = "수도권 B3"
+        elif u in UNIV_BATCH_4:
+            batch = "거점국립"
+        else:
+            batch = "교대·교원"
         ul = univ_logs.get(u, {})
         has_pdf = "확보완료" if ul.get("has_2028_pdf") else "수동확인필요"
         status = ul.get("status", "완료")
@@ -876,7 +886,7 @@ def build_reform_2028_sheet(ws, reform_data: List[Dict[str, str]]):
     ws.views.sheetView[0].showGridLines = True
 
     ws.merge_cells("A1:G1")
-    ws["A1"] = "2028학년도 대학입학전형 시행계획 기반 — 수도권 주요 22개 대학 핵심 개편 요약 (2029학년도 현 고1 직결)"
+    ws["A1"] = "2028학년도 대학입학전형 시행계획 기반 — 전국 주요 42개 대학 핵심 개편 요약 (2029학년도 현 고1 직결)"
     ws["A1"].font = Font(name=FONT_NAME, size=13, bold=True, color="FFFFFF")
     ws["A1"].fill = PatternFill("solid", fgColor=NAVY)
     ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
@@ -1056,7 +1066,7 @@ def recalc_with_excel_com(xlsx_path: Path):
 
 def build_workbook(out_path: Path, recalc: bool = True):
     df_susi, df_jeongsi, df_extra = load_all_checkpoints()
-    reform_path = INTERMEDIATE_DIR / "2028_시행계획_22개교.json"
+    reform_path = INTERMEDIATE_DIR / "2028_시행계획_42개교.json"
     reform_data = json.loads(reform_path.read_text(encoding="utf-8")) if reform_path.exists() else []
     log_path = INTERMEDIATE_DIR / "collection_log.json"
     log_data = json.loads(log_path.read_text(encoding="utf-8")) if log_path.exists() else {}
@@ -1089,7 +1099,7 @@ def build_workbook(out_path: Path, recalc: bool = True):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--out", default=str(OUTPUT_DIR / "수도권22개대학_3개년입결_2029맞춤DB.xlsx"))
+    parser.add_argument("--out", default=str(OUTPUT_DIR / "전국주요42개대학_3개년입결_2029맞춤DB.xlsx"))
     parser.add_argument("--no-recalc", action="store_true")
     args = parser.parse_args()
     build_workbook(Path(args.out), recalc=not args.no_recalc)

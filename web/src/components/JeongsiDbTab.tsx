@@ -4,6 +4,7 @@ import type { JeongsiRawRow } from '../types';
 import type { SelectedDetailTarget } from './DeptDetailSheet';
 import { UnivDropdown } from './UnivDropdown';
 import { UnivLogo } from './UnivLogo';
+import { matchesUnivSelection } from '../lib/simulatorEngine';
 
 interface JeongsiDbTabProps {
   universities: string[];
@@ -67,7 +68,7 @@ export const JeongsiDbTab: React.FC<JeongsiDbTabProps> = ({
     if (!rows) return [];
     const list = rows.filter((r) => {
       if (yearFilter !== '전체' && String(r.yr) !== yearFilter) return false;
-      if (univFilter !== '전체' && r.u !== univFilter) return false;
+      if (!matchesUnivSelection(r.u, univFilter)) return false;
       if (gunFilter !== '전체' && r.gun !== gunFilter) return false;
       if (trackFilter !== '전체' && r.tr !== trackFilter) return false;
       if (!matchesSource(r.src)) return false;
