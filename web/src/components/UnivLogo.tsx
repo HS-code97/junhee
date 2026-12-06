@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { UNIV_THEMES } from '../lib/simulatorEngine';
 
 export type UnivLogoSize = 'xs' | 'sm' | 'md' | 'lg';
@@ -406,6 +406,10 @@ export const UnivLogo: React.FC<UnivLogoProps> = ({ univ, size = 'md', className
   const shortMark = theme?.shortMark ?? univ.slice(0, 1);
   const logoFile = theme?.logoFile;
   const sz = SIZE_CLASSES[size];
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [logoFile]);
 
   if (logoFile && !imgFailed) {
     return (

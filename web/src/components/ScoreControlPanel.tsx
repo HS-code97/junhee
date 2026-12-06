@@ -560,7 +560,7 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
                 <button
                   type="submit"
                   className={`flex-1 sm:flex-initial inline-flex h-10 items-center justify-center gap-1.5 rounded-xl ${modeTheme.submitBtn} px-5 text-xs font-extrabold text-white transition active:scale-[0.98] ${
-                    hasChanges ? modeTheme.submitRing : ''
+                    hasChanges ? `${modeTheme.submitRing} animate-compare-blink` : ''
                   }`}
                 >
                   <Search className="h-3.5 w-3.5" />

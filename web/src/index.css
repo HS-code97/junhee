@@ -140,3 +140,20 @@
 .animate-pop-in {
   animation: popIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+
+@keyframes compareButtonBlink {
+  0%, 100% {
+    opacity: 1;
+    filter: brightness(1);
+    box-shadow: 0 0 0 0 rgba(31, 27, 44, 0.18);
+  }
+  50% {
+    opacity: 0.48;
+    filter: brightness(1.08);
+    box-shadow: 0 0 0 5px rgba(212, 70, 133, 0.28);
+  }
+}
+
+.animate-compare-blink {
+  animation: compareButtonBlink 1s ease-in-out infinite;
+}
