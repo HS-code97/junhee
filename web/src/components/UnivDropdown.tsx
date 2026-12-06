@@ -120,7 +120,7 @@ export const UnivDropdown: React.FC<UnivDropdownProps> = ({
             <div className="mb-1.5 grid grid-cols-3 gap-1">
               {[
                 { key: 'GROUP:수도권', label: '수도권 22' },
-                { key: 'GROUP:거점국립', label: '거점국립 10' },
+                { key: 'GROUP:거점국립', label: '거점국립 9' },
                 { key: 'GROUP:교대·교원', label: '교대·교원 11' },
               ].map((g) => (
                 <button

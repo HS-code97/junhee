@@ -391,7 +391,7 @@ export const METRO_22_SET = new Set([
 
 export const FLAGSHIP_NATIONAL_SET = new Set([
   '서울대', '강원대', '충북대', '충남대', '전북대', '전남대',
-  '경북대', '부산대', '경상국립대', '제주대',
+  '경북대', '부산대', '경상국립대',
 ]);
 
 export const EDU_UNIV_SET = new Set([

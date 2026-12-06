@@ -154,7 +154,31 @@ export const App: React.FC = () => {
       .then((json: SimMetaPayload) => {
         if (cancelled) return;
         clearInterval(timer);
-        setSimData(json);
+        const excluded = new Set(['제주대']);
+        const filteredSusiSim = json.susiSim.filter((r) => !excluded.has(r.u));
+        const filteredJeongsiSim = json.jeongsiSim.filter((r) => !excluded.has(r.u));
+        const filteredDashboard = json.dashboard.filter((r) => !excluded.has(r.univ));
+        const filteredReform = json.reform2028.filter((r) => !excluded.has(r.대학명));
+        const filteredUnivs = json.meta.universities.filter((u) => !excluded.has(u));
+        const totalSusi = filteredDashboard.reduce((acc, d) => acc + d.sTotal, 0);
+        const totalJeongsi = filteredDashboard.reduce((acc, d) => acc + d.jTotal, 0);
+        setSimData({
+          ...json,
+          meta: {
+            ...json.meta,
+            universities: filteredUnivs,
+            batch4: json.meta.batch4?.filter((u) => !excluded.has(u)),
+            susiSimCount: filteredSusiSim.length,
+            jeongsiSimCount: filteredJeongsiSim.length,
+            totalSusi,
+            totalJeongsi,
+            totalRecords: totalSusi + totalJeongsi,
+          },
+          dashboard: filteredDashboard,
+          reform2028: filteredReform,
+          susiSim: filteredSusiSim,
+          jeongsiSim: filteredJeongsiSim,
+        });
         setLoadProgress(100);
         setSimLoading(false);
       })
@@ -176,7 +200,7 @@ export const App: React.FC = () => {
     setSusiLoading(true);
     fetch(`${import.meta.env.BASE_URL}data/susi_raw.json`)
       .then((r) => r.json())
-      .then((data: SusiRawRow[]) => setSusiRaw(data))
+      .then((data: SusiRawRow[]) => setSusiRaw(data.filter((r) => r.u !== '제주대')))
       .finally(() => setSusiLoading(false));
   }, [susiRaw, susiLoading]);
 
@@ -185,7 +209,7 @@ export const App: React.FC = () => {
     setJeongsiLoading(true);
     fetch(`${import.meta.env.BASE_URL}data/jeongsi_raw.json`)
       .then((r) => r.json())
-      .then((data: JeongsiRawRow[]) => setJeongsiRaw(data))
+      .then((data: JeongsiRawRow[]) => setJeongsiRaw(data.filter((r) => r.u !== '제주대')))
       .finally(() => setJeongsiLoading(false));
   }, [jeongsiRaw, jeongsiLoading]);
 
@@ -356,7 +380,7 @@ export const App: React.FC = () => {
             </button>
           </div>
           <p className="text-[11px] leading-relaxed text-[#7A748A]">
-            수도권 주요 22개 대학 본캠퍼스(단국대 죽전캠퍼스 포함) 정원 내 일반전형 · 각 대학 입학처 공식 자료 및 대입정보포털 어디가(adiga.kr) 기반 · 최종 지원 시 반드시 각 대학 모집요강 원문을 확인하세요.
+            전국 주요 41개 대학(수도권 22 · 거점국립 8 · 교대·교원 11) 본캠퍼스 정원 내 일반·지역인재전형 · 각 대학 입학처 공식 자료 및 대입정보포털 어디가(adiga.kr) 기반 · 최종 지원 시 반드시 각 대학 모집요강 원문을 확인하세요.
           </p>
           <div className="pt-1">
             <a

@@ -394,7 +394,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
               2029학년도 현 고1 입결 비교 시뮬레이터
             </span>
             <h2 className="mt-1.5 text-[17px] sm:text-lg font-extrabold tracking-tight text-[#1F1B2C]">
-              전형 특성에 맞게 전국 주요 42개교 입결 비교하기
+              전형 특성에 맞게 전국 주요 41개교 입결 비교하기
             </h2>
           </div>
           <button
@@ -660,9 +660,9 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
         {/* University Group + Horizontal Chips */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
           {[
-            { key: '전체', label: '전체 42' },
+            { key: '전체', label: '전체 41' },
             { key: 'GROUP:수도권', label: '수도권 22' },
-            { key: 'GROUP:거점국립', label: '거점국립 10' },
+            { key: 'GROUP:거점국립', label: '거점국립 9' },
             { key: 'GROUP:교대·교원', label: '교대·교원 11' },
           ].map((g) => {
             const active = univFilter === g.key;
