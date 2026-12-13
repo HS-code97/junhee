@@ -27,6 +27,9 @@ from schema_utils import (
     INTERMEDIATE_DIR,
     OUTPUT_DIR,
     load_hs_type_summary,
+    load_admission_logic_2029,
+    get_regional_allowed,
+    get_spec_type,
     normalize_susi_adm,
     normalize_dept,
     compute_susi_cut_gaps,
@@ -198,6 +201,63 @@ def build_univ_extra_payload(df_extra: pd.DataFrame, log_data: Dict[str, Any]) -
     return {"generatedAt": datetime.now().strftime("%Y-%m-%d %H:%M"), "byUniv": by_univ}
 
 
+MED_DEPT_KEYWORDS = ("의예", "의학", "치의", "한의", "약학", "수의")
+
+
+def resolve_susi_csat_rule(u_logic: Dict[str, Any], t: str, adm: str, dept: str) -> Optional[Dict[str, Any]]:
+    csat_cfg = u_logic.get("susiCsat")
+    if not csat_cfg:
+        return None
+    is_med = any(k in dept for k in MED_DEPT_KEYWORDS)
+    if is_med and csat_cfg.get("medOverride"):
+        return csat_cfg["medOverride"]
+    a_clean = adm.replace(" ", "")
+    for ov in csat_cfg.get("overrides", []):
+        if ov["match"] in a_clean:
+            return ov["rule"]
+    if t == "교과":
+        return csat_cfg.get("gyogwaDefault")
+    if t == "종합":
+        return csat_cfg.get("hakjongDefault")
+    return None
+
+
+def resolve_susi_doc_ratio(u: str, u_logic: Dict[str, Any], t: str, adm: str) -> int:
+    if t != "교과":
+        return 0
+    if u == "부산대" and "탐구" in adm:
+        return 40
+    return int(u_logic.get("gyogwaDocRatio", 0))
+
+
+def resolve_jeongsi_logic(u_logic: Dict[str, Any], tr: str, adm: str) -> Dict[str, Any]:
+    a_clean = adm.replace(" ", "")
+    metric = u_logic.get("jeongsiMetric", "표준점수+변표")
+    for ov in u_logic.get("jeongsiMetricOverrides", []):
+        if ov["match"] in a_clean:
+            metric = ov["metric"]
+            break
+
+    susi_pct = int(u_logic.get("jeongsiSusiPct2028", 0))
+    susi_note = u_logic.get("jeongsiSusiNote2028")
+    for ov in u_logic.get("jeongsiSusiPctOverrides", []):
+        if ov["match"] in a_clean:
+            susi_pct = int(ov["pct"])
+            susi_note = ov.get("note")
+            break
+
+    weights_map = u_logic.get("jeongsiWeights", {})
+    weights = weights_map.get(tr) or weights_map.get("인문") or {"kor": 0.333, "math": 0.333, "tam": 0.334, "label": "국33·수33·탐33"}
+    eng_pen = u_logic.get("engPen", [0.0, 0.6, 1.6, 3.2, 5.0])
+    return {
+        "metric": metric,
+        "weights": weights,
+        "engPen": eng_pen,
+        "susiPct2028": susi_pct,
+        "susiNote2028": susi_note,
+    }
+
+
 def main():
     DATA_OUT_DIR.mkdir(parents=True, exist_ok=True)
     DOWNLOAD_OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -301,6 +361,8 @@ def main():
 
     # Sheet 4 Susi Simulator Aggregation
     susi_cut_map: Dict[tuple, List[float]] = defaultdict(list)
+    susi_repl_map: Dict[tuple, List[float]] = defaultdict(list)
+    susi_minpass_map: Dict[tuple, List[float]] = defaultdict(list)
     susi_note_map: Dict[tuple, str] = {}
     susi_quota26_map: Dict[tuple, Optional[int]] = {}
     susi_rate26_map: Dict[tuple, Optional[float]] = {}
@@ -309,6 +371,10 @@ def main():
         k_base = (r["u"], r["adm"], r["stdDept"])
         if r["c70"] is not None and r["c70"] > 0:
             susi_cut_map[(*k_base, r["yr"])].append(r["c70"])
+        if r["replRate"] is not None:
+            susi_repl_map[k_base].append(r["replRate"])
+        if r["minPassRate"] is not None:
+            susi_minpass_map[k_base].append(r["minPassRate"])
         if r["note"] and k_base not in susi_note_map:
             susi_note_map[k_base] = r["note"]
         if r["yr"] == 2026 and k_base not in susi_quota26_map:
@@ -317,6 +383,8 @@ def main():
 
     hs_summary = load_hs_type_summary()
     hs_by_univ = hs_summary.get("byUniv", {})
+    logic_db = load_admission_logic_2029()
+    logic_univs = logic_db.get("universities", {})
     cut_gaps = compute_susi_cut_gaps(df_susi)
 
     # univ_extra 등급표준편차 매핑 (최신 연도 우선)
@@ -365,8 +433,15 @@ def main():
         grade_std = grade_std_map.get(k_base)
         u_non_gen = hs_by_univ.get(u, {}).get("nonGenCorePct")
         meta_info = infer_susi_meta_v2(u, t, adm, d, non_gen_core_pct=u_non_gen, cut_gap=cut_gap)
+        u_logic = logic_univs.get(u, {})
+        reg_allowed = get_regional_allowed(u, adm, d)
+        spec_type = get_spec_type(u, adm, d, mode="susi")
+        doc_ratio = resolve_susi_doc_ratio(u, u_logic, t, adm)
+        csat_rule = resolve_susi_csat_rule(u_logic, t, adm, d)
+        repl_arr = susi_repl_map.get(k_base, [])
+        minpass_arr = susi_minpass_map.get(k_base, [])
 
-        susi_sim.append({
+        row_obj: Dict[str, Any] = {
             "id": idx,
             "u": u,
             "t": t,
@@ -393,11 +468,31 @@ def main():
             "csatMin": meta_info["csatMin"],
             "interview": meta_info["interview"],
             "tags": meta_info["tags"],
-        })
+        }
+        if reg_allowed:
+            row_obj["regAllowed"] = reg_allowed
+        if spec_type:
+            row_obj["specType"] = spec_type
+        if u_logic.get("womens"):
+            row_obj["womens"] = True
+        if doc_ratio > 0:
+            row_obj["docRatio"] = doc_ratio
+        if csat_rule:
+            row_obj["csatRule"] = csat_rule
+        if repl_arr:
+            row_obj["replAvg"] = round(sum(repl_arr) / len(repl_arr), 1)
+        if minpass_arr:
+            row_obj["minPassAvg"] = round(sum(minpass_arr) / len(minpass_arr), 1)
+
+        susi_sim.append(row_obj)
 
     # Sheet 4 Jeongsi Simulator Aggregation (70%컷 우선 + 공란 연도 입학처 80%평균 보완)
     j_p70_map: Dict[tuple, List[float]] = defaultdict(list)
     j_off_map: Dict[tuple, List[float]] = defaultdict(list)
+    j_k_map: Dict[tuple, List[float]] = defaultdict(list)
+    j_m_map: Dict[tuple, List[float]] = defaultdict(list)
+    j_t_map: Dict[tuple, List[float]] = defaultdict(list)
+    j_e_map: Dict[tuple, List[float]] = defaultdict(list)
     j_note_map: Dict[tuple, str] = {}
     j_quota26_map: Dict[tuple, Optional[int]] = {}
     j_rate26_map: Dict[tuple, Optional[float]] = {}
@@ -408,6 +503,18 @@ def main():
             j_p70_map[(*k_base, r["yr"])].append(r["p70"])
         if r["offAvg"] is not None and r["offAvg"] > 0:
             j_off_map[(*k_base, r["yr"])].append(r["offAvg"])
+        kv = r["k70"] if r["k70"] is not None and r["k70"] > 0 else r["offK"]
+        mv = r["m70"] if r["m70"] is not None and r["m70"] > 0 else r["offM"]
+        tv = r["t70"] if r["t70"] is not None and r["t70"] > 0 else r["offT"]
+        ev = r["e70"] if r["e70"] is not None else (r["offEng"] if r["offEng"] is not None else r["eng"])
+        if kv is not None and kv > 0:
+            j_k_map[k_base].append(kv)
+        if mv is not None and mv > 0:
+            j_m_map[k_base].append(mv)
+        if tv is not None and tv > 0:
+            j_t_map[k_base].append(tv)
+        if ev is not None and ev > 0:
+            j_e_map[k_base].append(ev)
         if r["note"] and k_base not in j_note_map:
             j_note_map[k_base] = r["note"]
         if r["yr"] == 2026 and k_base not in j_quota26_map:
@@ -455,7 +562,16 @@ def main():
         else:
             basis = "입학처80%평균"
 
-        jeongsi_sim.append({
+        u_logic = logic_univs.get(u, {})
+        j_logic = resolve_jeongsi_logic(u_logic, tr, adm)
+        reg_allowed = get_regional_allowed(u, adm, d)
+        spec_type = get_spec_type(u, adm, d, mode="jeongsi")
+        k_arr = j_k_map.get(k_base, [])
+        m_arr = j_m_map.get(k_base, [])
+        t_arr = j_t_map.get(k_base, [])
+        e_arr = j_e_map.get(k_base, [])
+
+        j_obj: Dict[str, Any] = {
             "id": idx,
             "u": u,
             "gun": gun,
@@ -474,7 +590,31 @@ def main():
             "q26": j_quota26_map.get(k_base),
             "r26": j_rate26_map.get(k_base),
             "note": j_note_map.get(k_base, ""),
-        })
+            "yrCnt": len(valid_pcts),
+            "metric": j_logic["metric"],
+            "weights": j_logic["weights"],
+            "engPen": j_logic["engPen"],
+        }
+        if reg_allowed:
+            j_obj["regAllowed"] = reg_allowed
+        if spec_type:
+            j_obj["specType"] = spec_type
+        if u_logic.get("womens"):
+            j_obj["womens"] = True
+        if j_logic["susiPct2028"] > 0:
+            j_obj["susiPct2028"] = j_logic["susiPct2028"]
+        if j_logic.get("susiNote2028"):
+            j_obj["susiNote2028"] = j_logic["susiNote2028"]
+        if k_arr:
+            j_obj["kAvg"] = round(sum(k_arr) / len(k_arr), 1)
+        if m_arr:
+            j_obj["mAvg"] = round(sum(m_arr) / len(m_arr), 1)
+        if t_arr:
+            j_obj["tAvg"] = round(sum(t_arr) / len(t_arr), 1)
+        if e_arr:
+            j_obj["eAvg"] = round(sum(e_arr) / len(e_arr), 2)
+
+        jeongsi_sim.append(j_obj)
 
     reform_path = INTERMEDIATE_DIR / "2028_시행계획_42개교.json"
     reform_data = json.loads(reform_path.read_text(encoding="utf-8")) if reform_path.exists() else []

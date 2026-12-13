@@ -28,7 +28,8 @@ from schema_utils import (
     ALL_UNIVS, UNIV_BATCH_1, UNIV_BATCH_2, UNIV_BATCH_3, UNIV_BATCH_4, UNIV_BATCH_5,
     BASE_DIR, INTERMEDIATE_DIR, OUTPUT_DIR,
     SUSI_COLUMNS, JEONGSI_COLUMNS, REFORM_2028_COLUMNS, UNIV_EXTRA_COLUMNS, clean_str,
-    load_hs_type_summary, normalize_susi_adm, compute_susi_cut_gaps, infer_susi_meta_v2,
+    load_hs_type_summary, normalize_susi_adm, normalize_jeongsi_gun, normalize_jeongsi_adm,
+    compute_susi_cut_gaps, infer_susi_meta_v2,
 )
 
 # Color Palette (Executive Navy / Slate)
@@ -84,13 +85,26 @@ def load_all_checkpoints() -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         if c not in df_jeongsi.columns:
             df_jeongsi[c] = None
 
-    df_jeongsi["모집군"] = (
-        df_jeongsi["모집군"].fillna("").astype(str).str.strip().replace({"": "-", "nan": "-"})
-    )
-
-    # 연도별 표기/구분자 불일치 전형명 정규화 (엑셀·웹 공통 적용)
+    # 연도별 표기/구분자 불일치 전형명·모집군 정규화 (엑셀·웹 공통 적용)
     df_susi["세부전형명"] = df_susi.apply(
         lambda r: normalize_susi_adm(str(r["대학명"]).strip(), str(r["세부전형명"]).strip()),
+        axis=1,
+    )
+    df_jeongsi["모집군"] = df_jeongsi.apply(
+        lambda r: normalize_jeongsi_gun(
+            str(r["대학명"]).strip(),
+            r.get("모집군"),
+            str(r.get("세부전형명", "")).strip(),
+            str(r.get("모집단위(학과)", "")).strip(),
+        ),
+        axis=1,
+    )
+    df_jeongsi["세부전형명"] = df_jeongsi.apply(
+        lambda r: normalize_jeongsi_adm(
+            str(r["대학명"]).strip(),
+            str(r.get("모집군", "")).strip(),
+            str(r.get("세부전형명", "")).strip(),
+        ),
         axis=1,
     )
 

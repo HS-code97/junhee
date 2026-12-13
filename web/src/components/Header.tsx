@@ -1,5 +1,5 @@
 import React from 'react';
-import { Compass, Info, HelpCircle } from 'lucide-react';
+import { Compass, Info, HelpCircle, BookOpenCheck } from 'lucide-react';
 
 export type ActiveTab = 'sim' | 'susi' | 'jeongsi' | 'reform';
 
@@ -70,6 +70,15 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Right Actions — Restrained clean neutral pills */}
         <div className="flex shrink-0 items-center gap-1.5">
+          <a
+            href={`${import.meta.env.BASE_URL}logic.html`}
+            title="대학 선정 원리 및 정밀 판정 알고리즘 상세 보기"
+            className="inline-flex items-center gap-1 rounded-xl bg-[#EFEBFB] px-2.5 py-1.5 text-xs font-extrabold text-[#4A3B82] ring-1 ring-[#D8CEEF] transition hover:bg-[#E4DBFA] active:scale-95"
+          >
+            <BookOpenCheck className="h-3.5 w-3.5 text-[#6350A8]" />
+            <span>선정 원리</span>
+          </a>
+
           <button
             type="button"
             onClick={onOpenDedication}

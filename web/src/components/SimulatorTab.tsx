@@ -25,14 +25,17 @@ import type {
 import {
   HIGH_SCHOOL_LABELS,
   JUDGMENT_STYLES,
-  evaluateHakjongPosition,
+  checkRowEligibility,
+  evaluateHakjongPrecision,
   evaluateHsStrategyBadge,
-  evaluateJeongsiJudgment,
-  evaluateSusiJudgment,
+  evaluateJeongsiPrecision,
+  evaluateSusiPrecision,
   formatSusiRangeLabel,
+  getEffectiveMockPct,
   getEffectiveStudentCumPct,
   matchesUnivSelection,
   normalizeHighSchoolType,
+  normalizeRegionCode,
 } from '../lib/simulatorEngine';
 import { ScoreControlPanel } from './ScoreControlPanel';
 import type { SelectedDetailTarget } from './DeptDetailSheet';
@@ -80,6 +83,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
   const [gunFilter, setGunFilter] = useState<string>('전체'); // 가|나|다
   const [judgmentFilter, setJudgmentFilter] = useState<string>('적정');
   const [onlyFavs, setOnlyFavs] = useState<boolean>(false);
+  const [showOtherRegions, setShowOtherRegions] = useState<boolean>(false);
   const [query, setQuery] = useState<string>('');
   const [sortBy, setSortBy] = useState<'fit' | 'cutHigh' | 'cutLow' | 'univ'>('fit');
   const [visibleCount, setVisibleCount] = useState<number>(36);
@@ -91,7 +95,9 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
   const bannerTimerRef = useRef<number | null>(null);
 
   const effectivePct = getEffectiveStudentCumPct(profile.grade5, profile.customCumPct);
+  const effectiveMock = getEffectiveMockPct(profile);
   const hsType = normalizeHighSchoolType(profile.highSchoolType);
+  const studentRegion = normalizeRegionCode(profile.region);
   const hsLabel = HIGH_SCHOOL_LABELS[hsType];
 
   const resetPage = () => setVisibleCount(36);
@@ -103,9 +109,11 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
     resetPage();
 
     const nextEff = getEffectiveStudentCumPct(next.grade5, next.customCumPct);
+    const nextMock = getEffectiveMockPct(next);
     const nextHs = HIGH_SCHOOL_LABELS[normalizeHighSchoolType(next.highSchoolType)].short;
+    const nextRegion = normalizeRegionCode(next.region);
     setAppliedBanner(
-      `교내 5등급 ${next.grade5.toFixed(2)}등급(교내 상위 ${nextEff.toFixed(1)}% · ${nextHs}) · 전국 모의 백분위 ${next.mockPct.toFixed(1)} 기준으로 다시 비교했어요!`
+      `${nextRegion} 고교 · 내신 ${next.grade5.toFixed(2)}등급(상위 ${nextEff.toFixed(1)}% · ${nextHs}) · 모의 백분위 ${nextMock.toFixed(1)} 기준으로 정밀 비교했어요!`
     );
 
     if (bannerTimerRef.current) {
@@ -123,50 +131,81 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
     }
   };
 
-  // 논술(40건)은 내신 비교 대상에서 제외하고 교과/종합을 엄격히 분리
-  const gyogwaEvaluated = useMemo(() => {
-    return susiSim
-      .filter((r) => r.t === '교과')
-      .map((r) => {
-        const judgment = evaluateSusiJudgment(
-          r.reqPct,
-          profile.grade5,
-          profile.customCumPct,
-          effectivePct,
-          r.yrCnt
-        );
-        const diffPct = r.reqPct !== null ? r.reqPct - effectivePct : null;
-        return { ...r, judgment, diffPct, favKey: makeSusiFavKey(r) };
+  // 논술(40건) 및 특수자격·타권역 지역인재·성별 불일치 전형 분리
+  const gyogwaWithElig = useMemo(() => {
+    let excludedRegional = 0;
+    const rows = [];
+    for (const r of susiSim) {
+      if (r.t !== '교과') continue;
+      const elig = checkRowEligibility(r, profile, showOtherRegions);
+      if (!elig.eligible) {
+        if (elig.reason === 'regional_ineligible') excludedRegional += 1;
+        continue;
+      }
+      const prec = evaluateSusiPrecision(r, profile, effectivePct);
+      rows.push({
+        ...r,
+        ...prec,
+        elig,
+        favKey: makeSusiFavKey(r),
       });
-  }, [susiSim, profile.grade5, profile.customCumPct, effectivePct]);
+    }
+    return { rows, excludedRegional };
+  }, [susiSim, profile, effectivePct, showOtherRegions]);
 
-  const hakjongEvaluated = useMemo(() => {
-    return susiSim
-      .filter((r) => r.t === '종합')
-      .map((r) => {
-        const judgment = evaluateHakjongPosition(
-          r.reqPct,
-          profile.grade5,
-          profile.customCumPct,
-          effectivePct,
-          r.yrCnt,
-          r.hsBias,
-          hsType,
-          r.genAdjPct,
-          r.eligFlag
-        );
-        const diffPct = r.reqPct !== null ? r.reqPct - effectivePct : null;
-        return { ...r, judgment, diffPct, favKey: makeSusiFavKey(r) };
+  const gyogwaEvaluated = gyogwaWithElig.rows;
+
+  const hakjongWithElig = useMemo(() => {
+    let excludedRegional = 0;
+    const rows = [];
+    for (const r of susiSim) {
+      if (r.t !== '종합') continue;
+      const elig = checkRowEligibility(r, profile, showOtherRegions);
+      if (!elig.eligible) {
+        if (elig.reason === 'regional_ineligible') excludedRegional += 1;
+        continue;
+      }
+      const prec = evaluateHakjongPrecision(r, profile, effectivePct);
+      rows.push({
+        ...r,
+        ...prec,
+        elig,
+        favKey: makeSusiFavKey(r),
       });
-  }, [susiSim, profile.grade5, profile.customCumPct, effectivePct, hsType]);
+    }
+    return { rows, excludedRegional };
+  }, [susiSim, profile, effectivePct, showOtherRegions]);
 
-  const jeongsiEvaluated = useMemo(() => {
-    return jeongsiSim.map((r) => {
-      const judgment = evaluateJeongsiJudgment(r.avg, profile.mockPct);
-      const diffPct = r.avg !== null ? profile.mockPct - r.avg : null;
-      return { ...r, judgment, diffPct, favKey: makeJeongsiFavKey(r) };
-    });
-  }, [jeongsiSim, profile.mockPct]);
+  const hakjongEvaluated = hakjongWithElig.rows;
+
+  const jeongsiWithElig = useMemo(() => {
+    let excludedRegional = 0;
+    const rows = [];
+    for (const r of jeongsiSim) {
+      const elig = checkRowEligibility(r, profile, showOtherRegions);
+      if (!elig.eligible) {
+        if (elig.reason === 'regional_ineligible') excludedRegional += 1;
+        continue;
+      }
+      const prec = evaluateJeongsiPrecision(r, profile, effectivePct);
+      rows.push({
+        ...r,
+        ...prec,
+        elig,
+        favKey: makeJeongsiFavKey(r),
+      });
+    }
+    return { rows, excludedRegional };
+  }, [jeongsiSim, profile, effectivePct, showOtherRegions]);
+
+  const jeongsiEvaluated = jeongsiWithElig.rows;
+
+  const excludedRegionalCount =
+    mode === 'gyogwa'
+      ? gyogwaWithElig.excludedRegional
+      : mode === 'hakjong'
+        ? hakjongWithElig.excludedRegional
+        : jeongsiWithElig.excludedRegional;
 
   const qNorm = query.trim().toLowerCase();
 
@@ -408,14 +447,22 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
               전형 특성에 맞게 전국 주요 41개교 입결 비교하기
             </h2>
           </div>
-          <button
-            type="button"
-            onClick={onOpenPrinciple}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-white/90 px-3 py-1.5 text-[11.5px] font-extrabold text-[#4A3B82] ring-1 ring-[#D4C8F2] shadow-2xs transition hover:bg-white active:scale-95"
-          >
-            <BookOpenCheck className="h-3.5 w-3.5 text-[#6350A8]" />
-            판정 원칙 · 설계 배경
-          </button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onOpenPrinciple}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/90 px-3 py-1.5 text-[11.5px] font-extrabold text-[#4A3B82] ring-1 ring-[#D4C8F2] shadow-2xs transition hover:bg-white active:scale-95"
+            >
+              <BookOpenCheck className="h-3.5 w-3.5 text-[#6350A8]" />
+              판정 요약
+            </button>
+            <a
+              href={`${import.meta.env.BASE_URL}logic.html`}
+              className="inline-flex items-center gap-1 rounded-xl bg-[#1F1B2C] px-3 py-1.5 text-[11.5px] font-extrabold text-white shadow-2xs transition hover:bg-[#312B44] active:scale-95"
+            >
+              선정 원리 · 알고리즘 상세 →
+            </a>
+          </div>
         </div>
         <p className="mt-1.5 text-xs font-medium text-[#4E4766] leading-relaxed">
           정량평가인 <strong>수시·교과 / 정시</strong>와 정성평가인 <strong>수시·종합(학종)</strong>을 분리해 오해 없는 기준을 제공합니다.
@@ -555,8 +602,9 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
             <div className="flex items-start gap-2.5 rounded-2xl bg-white px-4 py-2.5 text-xs leading-relaxed text-[#494459] ring-1 ring-[#E6E4EE]">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#D45D92]" />
               <div>
-                <strong className="text-[#1F1B2C]">수시·교과 정량 비교 안내:</strong> 소속 고교 내 추정 석차(%)를 과거 9등급제 70%컷과 비교합니다.{' '}
-                <strong className="text-[#1F1B2C]">수능 최저학력기준 충족 여부·대학별 반영 교과 환산식</strong>에 따라 실제 결과가 달라지며, 1개년 단년도 데이터는 오해 방지를 위해 <strong className="text-[#1F1B2C]">단년도 참고</strong>로 분리했습니다.
+                <strong className="text-[#1F1B2C]">수시·교과 정밀 비교 안내:</strong>{' '}
+                <strong>{studentRegion}</strong> 고교 지원자격을 우선 필터링하고,{' '}
+                <strong className="text-[#1F1B2C]">순수 정량 vs 교과+서류 비율 · 2028 수능최저 충족 여부 · 학과별 분포폭 동적 기준</strong>을 반영해 판정합니다.
               </div>
             </div>
             {hsType !== 'general' && (
@@ -564,7 +612,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#C9851C]" />
                 <div>
                   <strong className="text-[#1F1B2C]">{hsLabel.label} 교과전형 전략 안내:</strong> 내신 경쟁이 치열한 {hsLabel.short} 학생은 순수 정량 교과보다{' '}
-                  <strong className="text-[#1F1B2C]">‘교과+서류’ 정성 혼합 전형</strong>(고려대·성균관대·경희대·건국대·동국대)이나{' '}
+                  <strong className="text-[#1F1B2C]">‘교과+서류’ 정성 혼합 전형</strong>(한양대40·서울시립40·성균관30·경희30·건국30·동국30·한국외대30·숙명여30·연세·고려20)이나{' '}
                   <strong className="text-[#1F1B2C]">수시·종합(학종)</strong> 탭을 우선 검토하는 것이 현실적입니다.
                 </div>
               </div>
@@ -601,8 +649,13 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
           <div className="flex items-start gap-2.5 rounded-2xl bg-white px-4 py-3 text-xs leading-relaxed text-[#494459] ring-1 ring-[#E6E4EE]">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#D9962B]" />
             <div>
-              <strong className="text-[#1F1B2C]">정시(전국 수능 백분위) 비교 안내:</strong> 2028 통합수능 개편에 맞춰 과거 3개년{' '}
-              <strong className="text-[#1F1B2C]">국수탐 평균 백분위(70%컷 · 100에 가까울수록 상위)</strong> 기준으로 전국 상대 위치를 비교합니다.
+              <strong className="text-[#1F1B2C]">정시 대학별 맞춤 환산 안내:</strong>{' '}
+              <strong>표점(+변표) vs 백분위 반영 구분 · 국·수·탐 대학별 가중치 · 영어 등급 감점 · 2028 정시 학생부 반영 · 상위권 동점자 밀집도</strong>를 반영합니다.{' '}
+              {profile.jeongsiInputMode !== 'detailed' && (
+                <span className="text-[#0E7D70] font-bold">
+                  (위 성적 패널에서 ‘과목별 정밀 계산’을 켜면 대학별 가중치 유불리를 실시간 확인할 수 있어요)
+                </span>
+              )}
             </div>
           </div>
         )}
@@ -782,6 +835,23 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
                 <option value="다">다군</option>
               </select>
             )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowOtherRegions((v) => !v);
+                resetPage();
+              }}
+              className={`rounded-xl px-2.5 py-1.5 text-[11px] font-bold ring-1 transition ${
+                showOtherRegions
+                  ? 'bg-[#FDF5E4] text-[#8F5B10] ring-[#F2D7A4]'
+                  : 'bg-[#F3F2F7] text-[#5F5A70] ring-[#E4E2EC] hover:bg-[#EAE8F2]'
+              }`}
+            >
+              {showOtherRegions
+                ? `타권역 지역인재 포함 중`
+                : `타권역 지역인재 제외(${excludedRegionalCount}건)`}
+            </button>
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -807,8 +877,8 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
           조회 결과 <strong className="text-[#1F1B2C] tabular-nums">{activeTotal.toLocaleString()}</strong>개 모집단위
           <span className="rounded-full bg-[#EAE8F2] px-2.5 py-0.5 text-[10.5px] font-bold text-[#1F1B2C] tabular-nums">
             {mode === 'jeongsi'
-              ? `전국 모의 백분위 ${profile.mockPct.toFixed(1)} 기준`
-              : `교내 내신 추정 상위 ${effectivePct.toFixed(1)}% (${hsLabel.short})`}
+              ? `${studentRegion} · 모의 백분위 ${effectiveMock.toFixed(1)} (영${profile.engGrade ?? 2})`
+              : `${studentRegion} · 교내 상위 ${effectivePct.toFixed(1)}% (${hsLabel.short})`}
           </span>
         </span>
         <span className="text-[11px] text-[#7A748A] font-semibold">
@@ -842,7 +912,10 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
             const jSt = JUDGMENT_STYLES[r.judgment] ?? JUDGMENT_STYLES['참고(컷미공개)'];
             const isFav = favorites.has(r.favKey);
             const rangeInfo = formatSusiRangeLabel(r.diffPct);
-            const genAdj = r.genAdjPct ?? (r.hsBias === 'high' ? 4.0 : 0);
+            const genAdj =
+              'appliedGenAdj' in r
+                ? r.appliedGenAdj
+                : (r.genAdjPct ?? (r.hsBias === 'high' ? 4.0 : 0));
             const showGeneralWarning =
               mode === 'hakjong' && hsType === 'general' && genAdj > 0;
             const isHighVariance = r.spread !== null && r.spread !== undefined && r.spread >= 0.5;
@@ -922,52 +995,96 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
                       <ChevronRight className="h-4 w-4 shrink-0 text-[#C4C0D2] group-hover:text-[#1F1B2C]" />
                     </div>
 
-                    {/* Admission Feature Tags + Official HS Ratio & Strategy Badge */}
-                    {(strategyBadge || (r.tags && r.tags.length > 0) || uHsStat || r.cutGap !== null && r.cutGap !== undefined) && (
-                      <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                        {strategyBadge && (
-                          <span
-                            className={`rounded-md px-1.5 py-0.5 text-[10px] font-extrabold ring-1 ${
-                              strategyBadge.tone === 'danger'
-                                ? 'bg-[#FEE2E2] text-[#991B1B] ring-[#FCA5A5]'
-                                : strategyBadge.tone === 'good'
-                                  ? 'bg-[#E8F6F1] text-[#1D6E5C] ring-[#BEE4D7]'
-                                  : strategyBadge.tone === 'info'
-                                    ? 'bg-[#EFEBFB] text-[#4A3B82] ring-[#D4C8F2]'
-                                    : 'bg-[#FDF5E4] text-[#8F5B10] ring-[#F2D7A4]'
-                            }`}
-                          >
-                            {strategyBadge.label}
-                          </span>
-                        )}
-                        {r.tags?.map((tag) => (
+                    {/* Admission Feature Tags + Eligibility + CSAT Check + Official HS Ratio */}
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                      {r.elig.isRegionalMatch && (
+                        <span className="rounded-md bg-[#E8F6F1] px-1.5 py-0.5 text-[10px] font-extrabold text-[#1D6E5C] ring-1 ring-[#BEE4D7]">
+                          지역인재({studentRegion} 지원가능)
+                        </span>
+                      )}
+                      {r.elig.isRegionalMismatch && (
+                        <span className="rounded-md bg-[#FEE2E2] px-1.5 py-0.5 text-[10px] font-extrabold text-[#991B1B] ring-1 ring-[#FCA5A5]">
+                          타권역 지역인재(지원불가)
+                        </span>
+                      )}
+                      {r.elig.isMedicalRegional && (
+                        <span className="rounded-md bg-[#FDF5E4] px-1.5 py-0.5 text-[10px] font-bold text-[#8F5B10] ring-1 ring-[#F2D7A4]">
+                          비수도권 중학교 졸업요건 확인
+                        </span>
+                      )}
+                      {r.specType === 'military_contract' && (
+                        <span className="rounded-md bg-[#F4F3F8] px-1.5 py-0.5 text-[10px] font-bold text-[#4A3B82] ring-1 ring-[#D8CEEF]">
+                          군 계약학과(체력·신검)
+                        </span>
+                      )}
+                      {mode === 'gyogwa' && (
+                        <span
+                          className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                            (r.docRatio ?? 0) > 0
+                              ? 'bg-[#EFEBFB] text-[#5A4896]'
+                              : 'bg-[#F3F2F7] text-[#494459]'
+                          }`}
+                        >
+                          {(r.docRatio ?? 0) > 0
+                            ? `교과+서류${r.docRatio}%`
+                            : '교과100(정량)'}
+                        </span>
+                      )}
+                      {r.csatResult.status !== 'none' && (
+                        <span
+                          className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ring-1 ${
+                            r.csatResult.status === 'fail_risk'
+                              ? 'bg-[#FEE2E2] text-[#991B1B] ring-[#FCA5A5]'
+                              : r.csatResult.status === 'pass_border'
+                                ? 'bg-[#FDF5E4] text-[#8F5B10] ring-[#F2D7A4]'
+                                : 'bg-[#E8F6F1] text-[#1D6E5C] ring-[#BEE4D7]'
+                          }`}
+                        >
+                          {r.csatResult.label}
+                        </span>
+                      )}
+                      {strategyBadge && (
+                        <span
+                          className={`rounded-md px-1.5 py-0.5 text-[10px] font-extrabold ring-1 ${
+                            strategyBadge.tone === 'danger'
+                              ? 'bg-[#FEE2E2] text-[#991B1B] ring-[#FCA5A5]'
+                              : strategyBadge.tone === 'good'
+                                ? 'bg-[#E8F6F1] text-[#1D6E5C] ring-[#BEE4D7]'
+                                : strategyBadge.tone === 'info'
+                                  ? 'bg-[#EFEBFB] text-[#4A3B82] ring-[#D4C8F2]'
+                                  : 'bg-[#FDF5E4] text-[#8F5B10] ring-[#F2D7A4]'
+                          }`}
+                        >
+                          {strategyBadge.label}
+                        </span>
+                      )}
+                      {r.tags
+                        ?.filter((tag) => tag !== '교과+서류' && tag !== '지역인재' && tag !== '수능최저')
+                        .map((tag) => (
                           <span
                             key={tag}
                             className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
                               tag === '특목·자사 강세'
                                 ? 'bg-[#FCEEF4] text-[#A23567]'
-                                : tag === '교과+서류'
-                                  ? 'bg-[#EFEBFB] text-[#5A4896]'
-                                  : tag === '2028 일반고전용'
-                                    ? 'bg-[#E8F6F1] text-[#1D6E5C]'
-                                    : 'bg-[#F3F2F7] text-[#5F5A70]'
+                                : tag === '2028 일반고전용'
+                                  ? 'bg-[#E8F6F1] text-[#1D6E5C]'
+                                  : 'bg-[#F3F2F7] text-[#5F5A70]'
                             }`}
                           >
                             {tag}
                           </span>
                         ))}
-                        {uHsStat && (
-                          <span className="rounded-md bg-[#F6F5FA] px-1.5 py-0.5 text-[10px] font-semibold text-[#5D5670] ring-1 ring-[#E4E2EC] tabular-nums">
-                            일반고 {uHsStat.generalPct.toFixed(0)}% · 자사/특목 {uHsStat.nonGenCorePct.toFixed(0)}%
-                          </span>
-                        )}
-                        {r.cutGap !== null && r.cutGap !== undefined && (
-                          <span className="rounded-md bg-[#F3F2F7] px-1.5 py-0.5 text-[10px] font-semibold text-[#5F5A70] tabular-nums">
-                            50↔70폭 {r.cutGap.toFixed(2)}
-                          </span>
-                        )}
-                      </div>
-                    )}
+                      {uHsStat && (
+                        <span className="rounded-md bg-[#F6F5FA] px-1.5 py-0.5 text-[10px] font-semibold text-[#5D5670] ring-1 ring-[#E4E2EC] tabular-nums">
+                          일반고 {uHsStat.generalPct.toFixed(0)}% · 자사/특목 {uHsStat.nonGenCorePct.toFixed(0)}%
+                        </span>
+                      )}
+                      {r.cutGap !== null && r.cutGap !== undefined && (
+                        <span className="rounded-md bg-[#F3F2F7] px-1.5 py-0.5 text-[10px] font-semibold text-[#5F5A70] tabular-nums">
+                          50↔70폭 {r.cutGap.toFixed(2)}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -1120,6 +1237,48 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
                       </div>
                       <ChevronRight className="h-4 w-4 shrink-0 text-[#C4C0D2] group-hover:text-[#1F1B2C]" />
                     </div>
+
+                    {/* Jeongsi Metric · Weights · 2028 Student Record · Regional Badges */}
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                      {r.elig.isRegionalMatch && (
+                        <span className="rounded-md bg-[#E8F6F1] px-1.5 py-0.5 text-[10px] font-extrabold text-[#1D6E5C] ring-1 ring-[#BEE4D7]">
+                          지역인재({studentRegion} 지원가능)
+                        </span>
+                      )}
+                      {r.elig.isRegionalMismatch && (
+                        <span className="rounded-md bg-[#FEE2E2] px-1.5 py-0.5 text-[10px] font-extrabold text-[#991B1B] ring-1 ring-[#FCA5A5]">
+                          타권역 지역인재(지원불가)
+                        </span>
+                      )}
+                      <span
+                        className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                          r.metric === '백분위'
+                            ? 'bg-[#E3F5F3] text-[#0E7D70]'
+                            : 'bg-[#EFEBFB] text-[#5A4896]'
+                        }`}
+                      >
+                        {r.metric ?? '표준점수+변표'}
+                      </span>
+                      {r.weights && (
+                        <span className="rounded-md bg-[#F3F2F7] px-1.5 py-0.5 text-[10px] font-semibold text-[#494459] tabular-nums">
+                          {r.weights.label}
+                        </span>
+                      )}
+                      {r.badges.map((b) => (
+                        <span
+                          key={b.label}
+                          className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ring-1 ${
+                            b.tone === 'good'
+                              ? 'bg-[#E8F6F1] text-[#1D6E5C] ring-[#BEE4D7]'
+                              : b.tone === 'warn'
+                                ? 'bg-[#FDF5E4] text-[#8F5B10] ring-[#F2D7A4]'
+                                : 'bg-[#F3F2F7] text-[#5F5A70] ring-[#E4E2EC]'
+                          }`}
+                        >
+                          {b.label}
+                        </span>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
@@ -1133,19 +1292,25 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
                           : '국수탐 백분위 70%컷'}
                     </div>
                     <div className="mt-0.5 text-sm font-extrabold text-[#1F1B2C]">
-                      {r.avg !== null ? `${r.avg.toFixed(2)}` : '-'}
+                      {r.effectiveCutPct !== null ? `${r.effectiveCutPct.toFixed(2)}` : '-'}
                     </div>
-                    <div className="text-[9.5px] font-medium text-[#938DA3]">높을수록 상위</div>
+                    <div className="text-[9.5px] font-medium text-[#938DA3]">
+                      {r.yrCnt ? `${r.yrCnt}개년 · 높을수록 상위` : '높을수록 상위'}
+                    </div>
                   </div>
                   <div>
-                    <div className="text-[10px] font-semibold text-[#686378]">내 모의 백분위</div>
+                    <div className="text-[10px] font-semibold text-[#686378]">이 대학 내 환산</div>
                     <div className="mt-0.5 text-sm font-extrabold text-[#22746A]">
-                      {profile.mockPct.toFixed(1)}
+                      {r.effectiveStudentPct.toFixed(1)}
                     </div>
-                    <div className="text-[9.5px] font-medium text-[#938DA3]">전국 만점 100</div>
+                    <div className="text-[9.5px] font-medium text-[#938DA3]">
+                      {Math.abs(r.subjectDelta) >= 0.2
+                        ? `단순${r.baseStudentPct.toFixed(1)} (${r.subjectDelta >= 0 ? '+' : ''}${r.subjectDelta.toFixed(1)}p)`
+                        : `단순 ${r.baseStudentPct.toFixed(1)} · 영${profile.engGrade ?? 2}`}
+                    </div>
                   </div>
                   <div>
-                    <div className="text-[10px] font-semibold text-[#686378]">백분위 차이</div>
+                    <div className="text-[10px] font-semibold text-[#686378]">대학 환산 차이</div>
                     <div
                       className={`mt-0.5 text-xs font-extrabold ${
                         r.diffPct !== null && r.diffPct >= 0 ? 'text-[#1D6E5C]' : 'text-[#B53F74]'
@@ -1158,7 +1323,7 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
                           : `${r.diffPct.toFixed(1)}p 부족`}
                     </div>
                     <div className="text-[9.5px] font-medium text-[#938DA3]">
-                      {r.basis && r.basis !== '70%컷' ? `${r.basis} 대비` : '3개년 70%컷 대비'}
+                      적정 {r.thresholds.fit.toFixed(1)}~+{r.thresholds.stable.toFixed(1)}p
                     </div>
                   </div>
                 </div>

@@ -30,6 +30,7 @@ import {
   EXCEL_DOWNLOAD_URL,
   grade5ToCumPct,
   normalizeHighSchoolType,
+  normalizeRegionCode,
 } from './lib/simulatorEngine';
 
 const STORAGE_PROFILE_KEY = 'admissions2029_profile_v2';
@@ -41,19 +42,33 @@ const DEFAULT_PROFILE: StudentProfile = {
   customCumPct: 16.0,
   mockPct: 84.0,
   highSchoolType: 'general',
+  region: '서울',
+  generalSchoolLevel: 'normal',
+  gender: 'any',
+  jeongsiInputMode: 'simple',
+  korPct: 84.0,
+  mathPct: 84.0,
+  tamPct: 84.0,
+  engGrade: 2,
+  examDiffPref: 'neutral',
 };
 
 export const App: React.FC = () => {
-  // Persisted states (backfill customCumPct with interpolated value if older saved profile had null)
+  // Persisted states (backfill customCumPct and v3 precision fields safely)
   const [profile, setProfile] = useState<StudentProfile>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_PROFILE_KEY);
       if (saved) {
         const parsed = { ...DEFAULT_PROFILE, ...JSON.parse(saved) } as StudentProfile;
         parsed.highSchoolType = normalizeHighSchoolType(parsed.highSchoolType);
+        parsed.region = normalizeRegionCode(parsed.region);
         if (parsed.customCumPct === null || Number.isNaN(parsed.customCumPct)) {
           parsed.customCumPct = Math.round(grade5ToCumPct(parsed.grade5) * 10) / 10;
         }
+        if (parsed.korPct === null || Number.isNaN(parsed.korPct)) parsed.korPct = parsed.mockPct;
+        if (parsed.mathPct === null || Number.isNaN(parsed.mathPct)) parsed.mathPct = parsed.mockPct;
+        if (parsed.tamPct === null || Number.isNaN(parsed.tamPct)) parsed.tamPct = parsed.mockPct;
+        if (!parsed.engGrade || Number.isNaN(parsed.engGrade)) parsed.engGrade = 2;
         return parsed;
       }
     } catch {
@@ -82,6 +97,12 @@ export const App: React.FC = () => {
 
   const [showOnboarding, setShowOnboarding] = useState<boolean>(() => {
     try {
+      if (
+        typeof window !== 'undefined' &&
+        (window.location.search.includes('from=logic') || window.location.hash === '#sim')
+      ) {
+        return false;
+      }
       return localStorage.getItem(STORAGE_SKIP_INTRO_KEY) !== '1';
     } catch {
       return true;
@@ -375,13 +396,20 @@ export const App: React.FC = () => {
         {/* Footer Credit + Secondary Excel Download */}
         <footer className="glass-card mt-10 rounded-[24px] p-5 text-center ring-1 ring-[#E6E4EE] space-y-2.5">
           <div className="flex flex-wrap items-center justify-center gap-2">
+            <a
+              href={`${import.meta.env.BASE_URL}logic.html`}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#1F1B2C] px-3.5 py-1 text-xs font-extrabold text-white ring-1 ring-[#1F1B2C] hover:bg-[#312B44] transition"
+            >
+              <Info className="h-3.5 w-3.5 text-[#E4DBFA]" />
+              선정 원리 · 판정 알고리즘 상세 페이지
+            </a>
             <button
               type="button"
               onClick={() => setShowPrinciple(true)}
               className="inline-flex items-center gap-1.5 rounded-full bg-[#EFEBFB] px-3.5 py-1 text-xs font-extrabold text-[#4A3B82] ring-1 ring-[#D8CEEF] hover:bg-[#E4DBFA] transition"
             >
               <Info className="h-3.5 w-3.5 text-[#6350A8]" />
-              수시·정시 판정 원칙 및 설계 배경 보기
+              판정 기준 요약 보기
             </button>
             <button
               type="button"
@@ -430,6 +458,7 @@ export const App: React.FC = () => {
         univExtra={univExtra}
         hsStat={detailTarget ? simData?.hsStats?.byUniv[detailTarget.univ] : undefined}
         hsType={profile.highSchoolType}
+        profile={profile}
         isFav={detailFavKey ? favorites.has(detailFavKey) : false}
         onToggleFav={() => {
           if (detailFavKey) handleToggleFavorite(detailFavKey);

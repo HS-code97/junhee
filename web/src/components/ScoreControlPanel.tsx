@@ -10,17 +10,30 @@ import {
   Sparkles,
   Search,
   CornerDownRight,
+  MapPin,
 } from 'lucide-react';
-import type { HighSchoolType, SimMode, StudentProfile } from '../types';
+import type {
+  ExamDiffPref,
+  GeneralSchoolLevel,
+  HighSchoolType,
+  JeongsiInputMode,
+  RegionCode,
+  SimMode,
+  StudentGender,
+  StudentProfile,
+} from '../types';
 import {
   G5_TABLE,
   G9_TABLE,
   HIGH_SCHOOL_LABELS,
+  REGION_GROUPS,
   cumPctToGrade5,
   estimateTopPctFromZScore,
+  getEffectiveMockPct,
   getEffectiveStudentCumPct,
   grade5ToCumPct,
   normalizeHighSchoolType,
+  normalizeRegionCode,
 } from '../lib/simulatorEngine';
 
 interface ScoreControlPanelProps {
@@ -74,20 +87,46 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
 
   // Draft input values (applied when clicking lookup button)
   const appliedCum = getEffectiveStudentCumPct(profile.grade5, profile.customCumPct);
+  const appliedMock = getEffectiveMockPct(profile);
   const [g5Text, setG5Text] = useState(profile.grade5.toFixed(2));
   const [cumText, setCumText] = useState(appliedCum.toFixed(1));
-  const [mockText, setMockText] = useState(profile.mockPct.toFixed(1));
+  const [mockText, setMockText] = useState(appliedMock.toFixed(1));
   const [hsType, setHsType] = useState<HighSchoolType>(
     normalizeHighSchoolType(profile.highSchoolType)
+  );
+  const [region, setRegion] = useState<RegionCode>(normalizeRegionCode(profile.region));
+  const [schoolLevel, setSchoolLevel] = useState<GeneralSchoolLevel>(
+    profile.generalSchoolLevel ?? 'normal'
+  );
+  const [gender, setGender] = useState<StudentGender>(profile.gender ?? 'any');
+  const [jeongsiInputMode, setJeongsiInputMode] = useState<JeongsiInputMode>(
+    profile.jeongsiInputMode ?? 'simple'
+  );
+  const [korText, setKorText] = useState((profile.korPct ?? appliedMock).toFixed(1));
+  const [mathText, setMathText] = useState((profile.mathPct ?? appliedMock).toFixed(1));
+  const [tamText, setTamText] = useState((profile.tamPct ?? appliedMock).toFixed(1));
+  const [engGrade, setEngGrade] = useState<number>(profile.engGrade ?? 2);
+  const [examDiffPref, setExamDiffPref] = useState<ExamDiffPref>(
+    profile.examDiffPref ?? 'neutral'
   );
 
   // Sync draft when external profile changes
   useEffect(() => {
     const nextCum = getEffectiveStudentCumPct(profile.grade5, profile.customCumPct);
+    const nextMock = getEffectiveMockPct(profile);
     setG5Text(profile.grade5.toFixed(2));
     setCumText(nextCum.toFixed(1));
-    setMockText(profile.mockPct.toFixed(1));
+    setMockText(nextMock.toFixed(1));
     setHsType(normalizeHighSchoolType(profile.highSchoolType));
+    setRegion(normalizeRegionCode(profile.region));
+    setSchoolLevel(profile.generalSchoolLevel ?? 'normal');
+    setGender(profile.gender ?? 'any');
+    setJeongsiInputMode(profile.jeongsiInputMode ?? 'simple');
+    setKorText((profile.korPct ?? nextMock).toFixed(1));
+    setMathText((profile.mathPct ?? nextMock).toFixed(1));
+    setTamText((profile.tamPct ?? nextMock).toFixed(1));
+    setEngGrade(profile.engGrade ?? 2);
+    setExamDiffPref(profile.examDiffPref ?? 'neutral');
   }, [profile]);
 
   const parsedG5 = (() => {
@@ -100,16 +139,41 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
     return Number.isNaN(n) ? appliedCum : clampCumPct(n);
   })();
 
+  const parsedKor = (() => {
+    const n = parseFloat(korText);
+    return Number.isNaN(n) ? profile.korPct ?? appliedMock : clampMockPct(n);
+  })();
+  const parsedMath = (() => {
+    const n = parseFloat(mathText);
+    return Number.isNaN(n) ? profile.mathPct ?? appliedMock : clampMockPct(n);
+  })();
+  const parsedTam = (() => {
+    const n = parseFloat(tamText);
+    return Number.isNaN(n) ? profile.tamPct ?? appliedMock : clampMockPct(n);
+  })();
+
   const parsedMock = (() => {
+    if (jeongsiInputMode === 'detailed') {
+      return clampMockPct((parsedKor + parsedMath + parsedTam) / 3);
+    }
     const n = parseFloat(mockText);
-    return Number.isNaN(n) ? profile.mockPct : clampMockPct(n);
+    return Number.isNaN(n) ? appliedMock : clampMockPct(n);
   })();
 
   const hasChanges =
     Math.abs(parsedG5 - profile.grade5) > 0.001 ||
     Math.abs(parsedCum - appliedCum) > 0.05 ||
-    Math.abs(parsedMock - profile.mockPct) > 0.05 ||
-    hsType !== (profile.highSchoolType ?? 'general');
+    Math.abs(parsedMock - appliedMock) > 0.05 ||
+    hsType !== (profile.highSchoolType ?? 'general') ||
+    region !== normalizeRegionCode(profile.region) ||
+    schoolLevel !== (profile.generalSchoolLevel ?? 'normal') ||
+    gender !== (profile.gender ?? 'any') ||
+    jeongsiInputMode !== (profile.jeongsiInputMode ?? 'simple') ||
+    Math.abs(parsedKor - (profile.korPct ?? appliedMock)) > 0.05 ||
+    Math.abs(parsedMath - (profile.mathPct ?? appliedMock)) > 0.05 ||
+    Math.abs(parsedTam - (profile.tamPct ?? appliedMock)) > 0.05 ||
+    engGrade !== (profile.engGrade ?? 2) ||
+    examDiffPref !== (profile.examDiffPref ?? 'neutral');
 
   const isSusiMode = mode === 'gyogwa' || mode === 'hakjong';
   const modeTheme = MODE_BUTTON_THEMES[mode];
@@ -151,23 +215,46 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
   const stepMockPct = (delta: number) => {
     const nextMock = clampMockPct(parsedMock + delta);
     setMockText(nextMock.toFixed(1));
+    if (jeongsiInputMode === 'simple') {
+      setKorText(nextMock.toFixed(1));
+      setMathText(nextMock.toFixed(1));
+      setTamText(nextMock.toFixed(1));
+    }
   };
 
   const handleApplySubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const nextG5 = clampGrade5(parseFloat(g5Text) || profile.grade5);
     const nextCum = clampCumPct(parseFloat(cumText) || grade5ToCumPct(nextG5));
-    const nextMock = clampMockPct(parseFloat(mockText) || profile.mockPct);
+    const nextKor = clampMockPct(parseFloat(korText) || parsedMock);
+    const nextMath = clampMockPct(parseFloat(mathText) || parsedMock);
+    const nextTam = clampMockPct(parseFloat(tamText) || parsedMock);
+    const nextMock =
+      jeongsiInputMode === 'detailed'
+        ? clampMockPct((nextKor + nextMath + nextTam) / 3)
+        : clampMockPct(parseFloat(mockText) || appliedMock);
 
     setG5Text(nextG5.toFixed(2));
     setCumText(nextCum.toFixed(1));
     setMockText(nextMock.toFixed(1));
+    setKorText((jeongsiInputMode === 'detailed' ? nextKor : nextMock).toFixed(1));
+    setMathText((jeongsiInputMode === 'detailed' ? nextMath : nextMock).toFixed(1));
+    setTamText((jeongsiInputMode === 'detailed' ? nextTam : nextMock).toFixed(1));
 
     onApply({
       grade5: nextG5,
       customCumPct: nextCum,
       mockPct: nextMock,
       highSchoolType: hsType,
+      region,
+      generalSchoolLevel: schoolLevel,
+      gender,
+      jeongsiInputMode,
+      korPct: jeongsiInputMode === 'detailed' ? nextKor : nextMock,
+      mathPct: jeongsiInputMode === 'detailed' ? nextMath : nextMock,
+      tamPct: jeongsiInputMode === 'detailed' ? nextTam : nextMock,
+      engGrade,
+      examDiffPref,
     });
   };
 
@@ -175,7 +262,16 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
     setG5Text('1.65');
     setCumText('16.0');
     setMockText('84.0');
+    setKorText('84.0');
+    setMathText('84.0');
+    setTamText('84.0');
+    setEngGrade(2);
+    setExamDiffPref('neutral');
+    setJeongsiInputMode('simple');
     setHsType('general');
+    setRegion('서울');
+    setSchoolLevel('normal');
+    setGender('any');
   };
 
   const zResult = estimateTopPctFromZScore(
@@ -239,21 +335,95 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
           onClick={() => setExpanded((v) => !v)}
           className="mt-2.5 flex w-full flex-col gap-0.5 text-left text-xs text-[#5F5A70] tabular-nums sm:mt-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2 sm:pl-[50px]"
         >
+          <span className="inline-flex items-center gap-1 font-bold text-[#1F1B2C]">
+            <MapPin className="h-3 w-3 text-[#6350A8]" />
+            {normalizeRegionCode(profile.region)} 고교
+            {profile.gender === 'male' ? ' · 남학생' : profile.gender === 'female' ? ' · 여학생' : ''}
+          </span>
+          <span className="hidden text-[#D4D1DF] sm:inline">·</span>
           <span className={isSusiMode ? 'font-semibold text-[#1F1B2C]' : 'opacity-70'}>
-            교내 5등급 내신 <strong className="text-[#6350A8]">{profile.grade5.toFixed(2)}등급</strong>{' '}
+            교내 5등급 <strong className="text-[#6350A8]">{profile.grade5.toFixed(2)}</strong>{' '}
             <span className="whitespace-nowrap text-[11px] text-[#7A748A]">
-              (교내 상위 {appliedCum.toFixed(1)}% · {HIGH_SCHOOL_LABELS[profile.highSchoolType ?? 'general'].short})
+              (상위 {appliedCum.toFixed(1)}% · {HIGH_SCHOOL_LABELS[profile.highSchoolType ?? 'general'].short}
+              {(profile.highSchoolType ?? 'general') === 'general' &&
+              profile.generalSchoolLevel === 'competitive'
+                ? '·학군/비평준'
+                : ''}
+              )
             </span>
           </span>
           <span className="hidden text-[#D4D1DF] sm:inline">·</span>
           <span className={mode === 'jeongsi' ? 'font-semibold text-[#1F1B2C]' : 'opacity-70'}>
-            전국 모의 백분위 <strong className="text-[#22746A]">{profile.mockPct.toFixed(1)}</strong>
+            모의 백분위 <strong className="text-[#22746A]">{appliedMock.toFixed(1)}</strong>{' '}
+            <span className="text-[11px] text-[#7A748A]">
+              ({profile.jeongsiInputMode === 'detailed' &&
+              profile.korPct !== null &&
+              profile.mathPct !== null &&
+              profile.tamPct !== null
+                ? `국${profile.korPct.toFixed(0)}·수${profile.mathPct.toFixed(0)}·탐${profile.tamPct.toFixed(0)} · `
+                : ''}
+              영{profile.engGrade ?? 2}등급)
+            </span>
           </span>
         </button>
 
         {/* Expanded Input Controls — Single-mode view matching active tab */}
         {expanded && (
           <form onSubmit={handleApplySubmit} className="mt-4 space-y-3 border-t border-[#EFEFF4] pt-3.5">
+            {/* Common High School Region & Gender Eligibility Strip */}
+            <div className="rounded-2xl bg-[#F6F5FA] px-3 py-2.5 ring-1 ring-[#E8E6F0]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <label htmlFor="region-select" className="inline-flex items-center gap-1 text-[11.5px] font-extrabold text-[#1F1B2C]">
+                    <MapPin className="h-3.5 w-3.5 text-[#6350A8]" />
+                    고교 소재 지역
+                  </label>
+                  <select
+                    id="region-select"
+                    value={region}
+                    onChange={(e) => setRegion(normalizeRegionCode(e.target.value))}
+                    className="h-8 rounded-xl bg-white px-2.5 text-xs font-extrabold text-[#1F1B2C] ring-1 ring-[#DFDDE8] focus:outline-none focus:ring-2 focus:ring-[#1F1B2C]"
+                  >
+                    {REGION_GROUPS.map((g) => (
+                      <optgroup key={g.group} label={g.group}>
+                        {g.regions.map((r) => (
+                          <option key={r} value={r}>
+                            {r}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <span className="mr-1 text-[11px] font-bold text-[#686378]">성별</span>
+                  {(
+                    [
+                      { key: 'any', label: '전체' },
+                      { key: 'male', label: '남(여대제외)' },
+                      { key: 'female', label: '여' },
+                    ] as Array<{ key: StudentGender; label: string }>
+                  ).map((g) => (
+                    <button
+                      key={g.key}
+                      type="button"
+                      onClick={() => setGender(g.key)}
+                      className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                        gender === g.key
+                          ? 'bg-[#1F1B2C] text-white'
+                          : 'bg-white text-[#5F5A70] ring-1 ring-[#DFDDE8] hover:bg-[#EAE8F2]'
+                      }`}
+                    >
+                      {g.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="mt-1 text-[10px] text-[#7A748A]">
+                수시·정시 지역인재전형 지원자격을 자동 판별해 타 권역 전형이 적정·안정에 섞이지 않도록 걸러줍니다.
+              </p>
+            </div>
             {isSusiMode ? (
               /* Card 1: 수시 — 5등급제 내신 평균 + 교내 석차 추정 상위(%) + 출신 고교 유형 */
               <div className="rounded-2xl bg-[#F6F5FA] p-3.5 ring-1 ring-[#E8E6F0] flex flex-col justify-between gap-2.5">
@@ -405,27 +575,124 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
                   <p className="mt-0.5 text-[10px] text-[#6E6880]">
                     {HIGH_SCHOOL_LABELS[hsType].desc}
                   </p>
+
+                  {hsType === 'general' && (
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#EFEFF4] pt-2">
+                      <span className="text-[10.5px] font-bold text-[#494459]">
+                        일반고 학업 수준 (교과+서류 · 학종 보정 반영)
+                      </span>
+                      <div className="flex items-center gap-1">
+                        {(
+                          [
+                            { key: 'normal', label: '일반 평준화' },
+                            { key: 'competitive', label: '학력우수(학군·비평준)' },
+                          ] as Array<{ key: GeneralSchoolLevel; label: string }>
+                        ).map((lv) => (
+                          <button
+                            key={lv.key}
+                            type="button"
+                            onClick={() => setSchoolLevel(lv.key)}
+                            className={`rounded-lg px-2 py-0.5 text-[10.5px] font-bold transition ${
+                              schoolLevel === lv.key
+                                ? 'bg-[#5D49A6] text-white'
+                                : 'bg-white text-[#5F5A70] ring-1 ring-[#DFDDE8] hover:bg-[#F3F2F7]'
+                            }`}
+                          >
+                            {lv.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Linked CSAT Minimum Check Bar */}
+                <div className="rounded-xl bg-white/90 px-2.5 py-2 ring-1 ring-[#E8E6F0]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-extrabold text-[#1F1B2C]">
+                      수능최저 판정용 모의고사{' '}
+                      <span className="font-medium text-[#7A748A]">(정시 탭과 연동)</span>
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] tabular-nums">
+                      <label className="inline-flex items-center gap-1 font-bold text-[#494459]">
+                        백분위
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          step="1"
+                          min="0"
+                          max="100"
+                          value={mockText}
+                          onChange={(e) => {
+                            setMockText(e.target.value);
+                            setJeongsiInputMode('simple');
+                          }}
+                          className="h-7 w-14 rounded-lg bg-[#F6F5FA] px-1.5 text-center text-xs font-extrabold text-[#22746A] ring-1 ring-[#E2E0EC] focus:bg-white focus:outline-none"
+                        />
+                      </label>
+                      <div className="inline-flex items-center gap-1">
+                        <span className="font-bold text-[#494459]">영어</span>
+                        {[1, 2, 3, 4].map((eg) => (
+                          <button
+                            key={eg}
+                            type="button"
+                            onClick={() => setEngGrade(eg)}
+                            className={`h-6 rounded-md px-1.5 text-[10.5px] font-bold transition ${
+                              engGrade === eg
+                                ? 'bg-[#22746A] text-white'
+                                : 'bg-[#F6F5FA] text-[#5F5A70] ring-1 ring-[#E2E0EC]'
+                            }`}
+                          >
+                            {eg}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             ) : (
-              /* Card 2: 정시 — 모의고사 국수탐 백분위 */
+              /* Card 2: 정시 — 간편 평균 or 과목별(국·수·탐) + 영어 + 시험 난이도 */
               <div className="rounded-2xl bg-[#F6F5FA] p-3.5 ring-1 ring-[#E8E6F0] flex flex-col justify-between gap-2.5">
-                <div>
-                  <div className="flex items-center justify-between gap-1.5">
-                    <div className="flex items-center gap-2">
-                      <span className="rounded-lg bg-[#DFF2EE] px-2.5 py-0.5 text-xs font-extrabold text-[#22746A]">
-                        정시
-                      </span>
-                      <label className="text-[13px] font-extrabold text-[#1F1B2C]">
-                        모의 국수탐 백분위
-                      </label>
-                    </div>
-                    <span className="text-[11px] font-bold text-[#22746A] tabular-nums">
-                      0~100 (높을수록 상위)
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-lg bg-[#DFF2EE] px-2.5 py-0.5 text-xs font-extrabold text-[#22746A]">
+                      정시
+                    </span>
+                    <span className="text-[13px] font-extrabold text-[#1F1B2C]">
+                      {jeongsiInputMode === 'detailed'
+                        ? '과목별(국·수·탐) 정밀 백분위'
+                        : '모의 국수탐 평균 백분위'}
                     </span>
                   </div>
 
-                  <div className="mt-2.5 flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (jeongsiInputMode === 'simple') {
+                        setKorText(parsedMock.toFixed(1));
+                        setMathText(parsedMock.toFixed(1));
+                        setTamText(parsedMock.toFixed(1));
+                        setJeongsiInputMode('detailed');
+                      } else {
+                        setMockText(parsedMock.toFixed(1));
+                        setJeongsiInputMode('simple');
+                      }
+                    }}
+                    className={`rounded-xl px-2.5 py-1 text-[11px] font-extrabold ring-1 transition ${
+                      jeongsiInputMode === 'detailed'
+                        ? 'bg-[#148C7E] text-white ring-[#148C7E]'
+                        : 'bg-white text-[#148C7E] ring-[#A9E0D9] hover:bg-[#E6F5F2]'
+                    }`}
+                  >
+                    {jeongsiInputMode === 'detailed'
+                      ? '간편 평균 입력으로 전환'
+                      : '과목별(국·수·탐) 반영비율 정밀 계산'}
+                  </button>
+                </div>
+
+                {jeongsiInputMode === 'simple' ? (
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       aria-label="모의 백분위 0.5 감소"
@@ -455,11 +722,90 @@ export const ScoreControlPanel: React.FC<ScoreControlPanelProps> = ({ mode, prof
                       +
                     </button>
                   </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-3 gap-2">
+                      {[
+                        { label: '국어 백분위', val: korText, set: setKorText, parsed: parsedKor },
+                        { label: '수학 백분위', val: mathText, set: setMathText, parsed: parsedMath },
+                        { label: '탐구 평균 백분위', val: tamText, set: setTamText, parsed: parsedTam },
+                      ].map((f) => (
+                        <div key={f.label} className="rounded-xl bg-white p-2 ring-1 ring-[#DFDDE8]">
+                          <label className="block text-center text-[10.5px] font-bold text-[#5F5A70]">
+                            {f.label}
+                          </label>
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            step="0.5"
+                            min="0"
+                            max="100"
+                            value={f.val}
+                            onChange={(e) => f.set(e.target.value)}
+                            onBlur={() => f.set(f.parsed.toFixed(1))}
+                            className="mt-1 h-8 w-full rounded-lg bg-[#F6F5FA] px-1 text-center text-sm font-extrabold text-[#22746A] tabular-nums ring-1 ring-[#E2E0EC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1F1B2C]"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                    <div className="text-right text-[11px] font-bold text-[#5F5A70] tabular-nums">
+                      단순 3과목 평균 백분위: <strong className="text-[#1F1B2C]">{parsedMock.toFixed(1)}</strong> (대학별 반영비율에 따라 자동 가중 환산)
+                    </div>
+                  </div>
+                )}
+
+                {/* English Grade & Exam Difficulty Preference */}
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div className="flex items-center justify-between rounded-xl bg-white/90 px-2.5 py-2 ring-1 ring-[#E8E6F0]">
+                    <span className="text-[11px] font-extrabold text-[#1F1B2C]">영어 등급</span>
+                    <div className="flex items-center gap-1">
+                      {[1, 2, 3, 4, 5].map((eg) => (
+                        <button
+                          key={eg}
+                          type="button"
+                          onClick={() => setEngGrade(eg)}
+                          className={`rounded-lg px-2 py-0.5 text-[11px] font-bold transition ${
+                            engGrade === eg
+                              ? 'bg-[#148C7E] text-white'
+                              : 'bg-[#F6F5FA] text-[#5F5A70] ring-1 ring-[#DFDDE8]'
+                          }`}
+                        >
+                          {eg}등급
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between rounded-xl bg-white/90 px-2.5 py-2 ring-1 ring-[#E8E6F0]">
+                    <span className="text-[11px] font-extrabold text-[#1F1B2C]">지표 성향</span>
+                    <div className="flex items-center gap-1">
+                      {(
+                        [
+                          { key: 'neutral', label: '기본' },
+                          { key: 'hard_std', label: '표점유리' },
+                          { key: 'defend_pct', label: '백분위방어' },
+                        ] as Array<{ key: ExamDiffPref; label: string }>
+                      ).map((p) => (
+                        <button
+                          key={p.key}
+                          type="button"
+                          onClick={() => setExamDiffPref(p.key)}
+                          className={`rounded-lg px-2 py-0.5 text-[10.5px] font-bold transition ${
+                            examDiffPref === p.key
+                              ? 'bg-[#1F1B2C] text-white'
+                              : 'bg-[#F6F5FA] text-[#5F5A70] ring-1 ring-[#DFDDE8]'
+                          }`}
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
 
-                <div className="rounded-xl bg-white/90 px-3 py-2.5 ring-1 ring-[#E8E6F0] text-[11px] leading-relaxed text-[#5F5A70]">
-                  <span className="font-bold text-[#22746A]">정시 비교 기준:</span> 2028 통합수능 개편에 맞춰 과거 3개년{' '}
-                  <strong className="text-[#1F1B2C]">국수탐 평균 백분위 70%컷</strong>과 내 모의고사 백분위를 비교합니다.
+                <div className="rounded-xl bg-white/90 px-3 py-2 ring-1 ring-[#E8E6F0] text-[10.5px] leading-relaxed text-[#5F5A70]">
+                  <span className="font-bold text-[#22746A]">정시 정밀 비교:</span> 대학별{' '}
+                  <strong className="text-[#1F1B2C]">표점(+변표) vs 백분위 구분 · 영역별 가중치 · 영어 감점 · 2028 정시 학생부 반영 · 상위권 동점자 밀집도</strong>를 반영해 판정합니다.
                 </div>
               </div>
             )}

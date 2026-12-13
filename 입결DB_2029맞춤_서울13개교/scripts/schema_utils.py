@@ -436,11 +436,110 @@ def load_hs_type_summary() -> Dict[str, Any]:
     return {"years": [], "sourceLabel": "", "byUniv": {}}
 
 
+def load_admission_logic_2029() -> Dict[str, Any]:
+    """Load intermediate/univ_admission_logic_2029.json produced by build_admission_logic_2029.py."""
+    p = INTERMEDIATE_DIR / "univ_admission_logic_2029.json"
+    if p.exists():
+        return json.loads(p.read_text(encoding="utf-8"))
+    return {"version": "2029.1", "all17Regions": [], "regionGroups": {}, "universities": {}}
+
+
+def get_regional_allowed(u: str, adm: str, dept: str = "") -> Optional[List[str]]:
+    """
+    지방대육성법 시행령(6대 권역) + 대학별 시·도 세분화 기준 지역인재 지원 가능 시·도 목록 반환.
+    수도권 '지역균형' 및 전국 단위 추천전형은 None(전국 지원 가능).
+    """
+    a = clean_str(adm).replace(" ", "")
+    d = clean_str(dept).replace(" ", "")
+    combined = f"{a} {d}"
+
+    # 수도권 대학 및 서울대 지역균형은 전국 고교 지원 가능 (지역인재 아님)
+    if u in (UNIV_BATCH_1 + UNIV_BATCH_2 + UNIV_BATCH_3) or u == "서울교대" or u == "경인교대":
+        return None
+
+    is_regional = (
+        any(
+            k in a
+            for k in (
+                "지역인재",
+                "지역교과",
+                "강원인재",
+                "강원교육인재",
+                "광주인재",
+                "전남인재",
+                "전남교육감",
+                "전라남도교육감",
+                "대구지역인재",
+                "경북지역인재",
+            )
+        )
+        or "(지역)" in d
+    )
+    if not is_regional:
+        return None
+
+    if u == "대구교대":
+        if "대구지역인재" in a:
+            return ["대구"]
+        if "경북지역인재" in a:
+            return ["경북"]
+        return ["대구", "경북"]
+    if u == "광주교대":
+        if "광주인재" in a:
+            return ["광주"]
+        if "전남" in a or "전라남도" in a:
+            return ["전남"]
+        return ["광주", "전남", "전북"]
+    if u == "전북대":
+        if "1유형" in a:
+            return ["전북"]
+        return ["광주", "전남", "전북"]
+    if u == "전주교대":
+        return ["전북"]
+    if u in ("강원대", "춘천교대"):
+        return ["강원"]
+    if u in ("충북대", "충남대", "공주교대", "청주교대", "한국교원대"):
+        return ["대전", "세종", "충남", "충북"]
+    if u == "전남대":
+        return ["광주", "전남", "전북"]
+    if u == "경북대":
+        return ["대구", "경북"]
+    if u in ("부산대", "경상국립대", "부산교대", "진주교대"):
+        return ["부산", "울산", "경남"]
+    if u == "제주대":
+        return ["제주"]
+    return None
+
+
+def get_spec_type(u: str, adm: str, dept: str = "", mode: str = "susi") -> Optional[str]:
+    """특수지원자격 · 실기 · 군계약 · 2028 폐지확정 전형 분류."""
+    a = clean_str(adm).replace(" ", "")
+    d = clean_str(dept).replace(" ", "")
+    if mode == "jeongsi" and u == "서울대" and "지역균형" in a:
+        return "abolished_2028"
+    if "취업자" in a:
+        return "vocational_worker"
+    if "영농" in a or "후계농업" in a:
+        return "agri_special"
+    if "사회기여" in a or "배려자" in a:
+        return "social_care"
+    if any(k in a for k in ("사이버국방", "국방시스템", "국방AI", "항공시스템", "국방IT", "국가안보")):
+        return "military_contract"
+    if any(
+        k in a
+        for k in ("예체능실기", "예체능우수자", "실기/실적위주", "실기전형", "예술체육실기", "예체능계열")
+    ) or "(수능+실기)" in d:
+        return "practical_arts"
+    return None
+
+
 def normalize_susi_adm(u: str, adm: Any) -> str:
     """연도별 표기/구분자 차이로 3개년 추적이 끊긴 동일 전형명을 정규화합니다."""
     s = str(adm).strip()
     if s.lower() == "nan":
         return ""
+    if s.startswith("학생부종합학생부종합"):
+        s = "학생부종합" + s[len("학생부종합학생부종합"):]
     if u == "고려대":
         s = s.replace("학생부교과-", "학생부교과:")
         s = s.replace("학생부종합-", "학생부종합:")
@@ -463,6 +562,103 @@ def normalize_susi_adm(u: str, adm: Any) -> str:
             "학교생활우수자전형": "학생부종합(학교생활우수자전형)",
         }
         s = mapping.get(s, s)
+    elif u == "강원대":
+        mapping = {
+            "학생부교과(일반교과전형)": "학생부교과(일반전형)",
+            "학생부교과(지역교과전형)": "학생부교과(지역인재전형)",
+            "학생부종합(미래인재서류전형)": "학생부종합(미래인재전형Ⅰ)",
+            "학생부종합(미래인재면접전형)": "학생부종합(미래인재전형Ⅱ)",
+            "학생부종합(지역인재면접전형)": "학생부종합(지역인재전형)",
+        }
+        s = mapping.get(s, s)
+    elif u == "전남대":
+        mapping = {
+            "학생부교과(일반)": "학생부교과(일반전형)",
+            "학생부교과(지역인재)": "학생부교과(지역인재전형)",
+            "학생부종합(고교생활우수자전형 유형Ⅰ)": "학생부종합(고교생활우수자Ⅰ)",
+            "학생부종합(후계농업경영인)": "학생부종합(후계농업경영인전형)",
+            "학생부교과(예체능우수자전형)": "학생부교과(예체능실기)",
+        }
+        s = mapping.get(s, s)
+    elif u == "성균관대":
+        mapping = {
+            "학생부종합(면접형-과학인재)": "학생부종합(과학인재)",
+            "학생부종합(면접형-과학인재-계약학과)": "학생부종합(과학인재-계약학과)",
+        }
+        s = mapping.get(s, s)
+    elif u == "숭실대":
+        mapping = {
+            "학생부교과(학생부우수자전형)": "학생부교과(교과우수자전형)",
+        }
+        s = mapping.get(s, s)
+    elif u == "광주교대":
+        mapping = {
+            "학생부종합(전라남도교육감추천전형)": "학생부종합(전남교육감추천전형)",
+        }
+        s = mapping.get(s, s)
+    return s
+
+
+def normalize_jeongsi_gun(u: str, gun: Any, adm: Any = "", dept: Any = "") -> str:
+    """정시 모집군 표기 통일('가군'->'가') 및 '-' 누락 모집군 복구."""
+    g = clean_str(gun)
+    if g in ("", "nan", "None"):
+        g = "-"
+    if g in ("가군", "나군", "다군"):
+        g = g[0]
+    a = clean_str(adm)
+    d = clean_str(dept)
+    if g == "-":
+        if u == "아주대" and "일반전형3" in a:
+            return "다"
+        if u == "서울과기대":
+            if "글로벌테크노" in d:
+                return "가"
+            if any(k in d for k in ("금속공예", "산업디자인", "시각디자인", "스포츠과학")):
+                return "나"
+        if u == "단국대":
+            if "건축학" in d and "건축공학" not in d:
+                return "나"
+            if ("영화" in d or "연출" in d) and "실기" not in a:
+                return "가"
+    return g
+
+
+def normalize_jeongsi_adm(u: str, gun: Any, adm: Any) -> str:
+    """연도별 정시 세부전형명 표기 차이 정규화."""
+    s = clean_str(adm)
+    if s.lower() == "nan":
+        return ""
+    if u == "경북대":
+        mapping = {
+            "수능(일반학생전형)": "수능(일반학생)",
+            "수능(지역인재전형)": "수능(지역인재)",
+        }
+        return mapping.get(s, s)
+    if u == "서강대":
+        if s in ("수능(일반나군)", "수능(일반다군)"):
+            return "수능(일반)"
+    elif u == "전남대":
+        mapping = {
+            "수능(일반)": "수능(일반전형)",
+            "수능(지역인재)": "수능(지역인재전형)",
+        }
+        return mapping.get(s, s)
+    elif u == "한양대":
+        mapping = {
+            "수능(가군(일반))": "수능(가군 일반)",
+            "수능(나군(일반))": "수능(나군 일반)",
+            "수능(다군(일반))": "수능(다군 일반)",
+        }
+        return mapping.get(s, s)
+    elif u == "한국외대":
+        if s in ("수능(가군(일반))", "수능(나군(일반))", "수능(다군(일반))"):
+            return "수능(일반전형)"
+    elif u == "단국대":
+        if s in ("일반학생(수능위주)", "수능위주(일반학생)"):
+            return "수능(일반학생)"
+        if s == "일반학생(실기/실적위주)":
+            return "실기/실적위주(일반학생)"
     return s
 
 
@@ -591,9 +787,7 @@ def infer_susi_meta_v2(
         gen_adj_pct = 0.0
 
     # 4. 지원자격 제한 플래그 (eligFlag)
-    is_regional = any(
-        k in a for k in ("지역인재", "강원인재", "강원교육인재", "광주인재", "전남인재", "교과지역")
-    )
+    is_regional = get_regional_allowed(u, adm, dept) is not None
     if u == "서울대" and "지역균형" in a and t == "종합":
         elig_flag: Optional[str] = "general_only_2028"
     elif is_regional:
@@ -601,8 +795,14 @@ def infer_susi_meta_v2(
     else:
         elig_flag = None
 
-    # 5. 교과+서류 정성평가 혼합 여부
-    has_holistic_in_gyogwa = t == "교과" and u in {"고려대", "건국대", "경희대", "동국대", "성균관대"}
+    # 5. 교과+서류 정성평가 혼합 여부 (2028 시행계획 기준 반영)
+    has_holistic_in_gyogwa = (
+        t == "교과"
+        and (
+            u in {"고려대", "건국대", "경희대", "동국대", "성균관대", "한양대", "서울시립대", "연세대", "한국외대", "숙명여대", "서울교대", "이화여대", "숭실대", "경북대"}
+            or (u == "부산대" and "탐구" in a)
+        )
+    )
 
     tags: List[str] = []
     if elig_flag == "general_only_2028":

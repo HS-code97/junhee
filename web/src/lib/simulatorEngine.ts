@@ -1,10 +1,33 @@
 import type {
+  CsatRule,
   HakjongPosition,
   HighSchoolType,
   JeongsiJudgment,
+  JeongsiSimRow,
+  RegionCode,
+  StudentProfile,
   SusiJudgment,
   SusiSimRow,
 } from '../types';
+
+export const REGION_GROUPS: Array<{ group: string; regions: RegionCode[] }> = [
+  { group: '수도권 (지방 지역인재 불가)', regions: ['서울', '경기', '인천'] },
+  { group: '강원권', regions: ['강원'] },
+  { group: '충청권', regions: ['대전', '세종', '충남', '충북'] },
+  { group: '호남권', regions: ['광주', '전남', '전북'] },
+  { group: '대구·경북권', regions: ['대구', '경북'] },
+  { group: '부산·울산·경남권', regions: ['부산', '울산', '경남'] },
+  { group: '제주권', regions: ['제주'] },
+];
+
+export const ALL_17_REGIONS: RegionCode[] = REGION_GROUPS.flatMap((g) => g.regions);
+
+export function normalizeRegionCode(raw: unknown): RegionCode {
+  if (typeof raw === 'string' && ALL_17_REGIONS.includes(raw as RegionCode)) {
+    return raw as RegionCode;
+  }
+  return '서울';
+}
 
 export const G9_TABLE = [
   { grade: 1, start: 0, end: 4, mid: 2.0 },
@@ -280,7 +303,498 @@ export const HIGH_SCHOOL_LABELS: Record<
 };
 
 /**
- * 엑셀 Sheet 4 Z17:Z... 정시 판정 수식 1:1 구현
+ * 정시 백분위 → 9등급제 추정 등급 변환 (누적 4/11/23/40/60/77/89/96%)
+ */
+export function pctToGrade9(pct: number): number {
+  if (pct >= 96) return 1;
+  if (pct >= 89) return 2;
+  if (pct >= 77) return 3;
+  if (pct >= 60) return 4;
+  if (pct >= 40) return 5;
+  if (pct >= 23) return 6;
+  if (pct >= 11) return 7;
+  if (pct >= 4) return 8;
+  return 9;
+}
+
+export function getEffectiveMockPct(profile: StudentProfile): number {
+  if (
+    profile.jeongsiInputMode === 'detailed' &&
+    profile.korPct !== null &&
+    profile.mathPct !== null &&
+    profile.tamPct !== null
+  ) {
+    return Math.round(((profile.korPct + profile.mathPct + profile.tamPct) / 3) * 10) / 10;
+  }
+  return profile.mockPct;
+}
+
+const EXCLUDED_SPEC_TYPES = new Set([
+  'vocational_worker',
+  'agri_special',
+  'social_care',
+  'practical_arts',
+  'abolished_2028',
+]);
+
+export interface EligibilityResult {
+  eligible: boolean;
+  reason?: 'special_or_abolished' | 'womens_univ' | 'regional_ineligible';
+  isRegionalMatch: boolean;
+  isRegionalMismatch: boolean;
+  isMedicalRegional: boolean;
+}
+
+export function checkRowEligibility(
+  row: {
+    d: string;
+    specType?: SusiSimRow['specType'];
+    womens?: boolean;
+    regAllowed?: RegionCode[];
+  },
+  profile: StudentProfile,
+  showOtherRegions = false
+): EligibilityResult {
+  if (row.specType && EXCLUDED_SPEC_TYPES.has(row.specType)) {
+    return {
+      eligible: false,
+      reason: 'special_or_abolished',
+      isRegionalMatch: false,
+      isRegionalMismatch: false,
+      isMedicalRegional: false,
+    };
+  }
+  if (row.womens && profile.gender === 'male') {
+    return {
+      eligible: false,
+      reason: 'womens_univ',
+      isRegionalMatch: false,
+      isRegionalMismatch: false,
+      isMedicalRegional: false,
+    };
+  }
+  const hasRegional = Boolean(row.regAllowed && row.regAllowed.length > 0);
+  const isRegionalMatch = hasRegional ? row.regAllowed!.includes(profile.region) : false;
+  const isRegionalMismatch = hasRegional && !isRegionalMatch;
+  const isMedicalRegional = hasRegional && MED_DEPT_RE.test(row.d);
+
+  if (isRegionalMismatch && !showOtherRegions) {
+    return {
+      eligible: false,
+      reason: 'regional_ineligible',
+      isRegionalMatch: false,
+      isRegionalMismatch: true,
+      isMedicalRegional,
+    };
+  }
+  return {
+    eligible: true,
+    isRegionalMatch,
+    isRegionalMismatch,
+    isMedicalRegional,
+  };
+}
+
+export interface CsatMinResult {
+  status: 'none' | 'pass_safe' | 'pass_border' | 'fail_risk';
+  label: string;
+  detail: string;
+}
+
+/**
+ * 2028 수능최저학력기준 충족 가능성 시뮬레이션
+ */
+export function evaluateCsatMinStatus(
+  csatRule: CsatRule | undefined,
+  profile: StudentProfile
+): CsatMinResult {
+  if (!csatRule || !csatRule.req || csatRule.cnt <= 0) {
+    return {
+      status: 'none',
+      label: csatRule?.label || '최저 없음',
+      detail: '수능최저학력기준 미적용',
+    };
+  }
+
+  const kPct =
+    profile.jeongsiInputMode === 'detailed' && profile.korPct !== null
+      ? profile.korPct
+      : profile.mockPct;
+  const mPct =
+    profile.jeongsiInputMode === 'detailed' && profile.mathPct !== null
+      ? profile.mathPct
+      : profile.mockPct;
+  const tPct =
+    profile.jeongsiInputMode === 'detailed' && profile.tamPct !== null
+      ? profile.tamPct
+      : profile.mockPct;
+
+  const kG = pctToGrade9(kPct);
+  const mG = pctToGrade9(mPct);
+  const tG = pctToGrade9(tPct);
+  const eG = Math.max(1, Math.min(9, Math.round(profile.engGrade || 2)));
+
+  const candidates = csatRule.hist ? [kG, mG, tG, eG, 1] : [kG, mG, tG, eG];
+  const sorted = [...candidates].sort((a, b) => a - b);
+  const picked = sorted.slice(0, csatRule.cnt);
+  const sumPicked = picked.reduce((acc, v) => acc + v, 0);
+  const eachOk = csatRule.each ? picked.every((g) => g <= csatRule.each!) : true;
+
+  const gradeSummary = `예상 국${kG}·수${mG}·영${eG}·탐${tG}`;
+  if (!eachOk || sumPicked > csatRule.sum) {
+    return {
+      status: 'fail_risk',
+      label: `${csatRule.label} · 미달 위험`,
+      detail: `${gradeSummary} (상위${csatRule.cnt} 합 ${sumPicked} > 기준 ${csatRule.sum})`,
+    };
+  }
+  if (sumPicked === csatRule.sum) {
+    return {
+      status: 'pass_border',
+      label: `${csatRule.label} · 경계 충족`,
+      detail: `${gradeSummary} (상위${csatRule.cnt} 합 ${sumPicked} = 기준, 수능 당일 변수 주의)`,
+    };
+  }
+  return {
+    status: 'pass_safe',
+    label: `${csatRule.label} · 충족 예상`,
+    detail: `${gradeSummary} (상위${csatRule.cnt} 합 ${sumPicked} ≤ 기준 ${csatRule.sum})`,
+  };
+}
+
+export interface SusiPrecisionResult {
+  judgment: SusiJudgment;
+  diffPct: number | null;
+  schoolAdjApplied: number;
+  csatResult: CsatMinResult;
+  thresholds: { stable: number; fit: number; reach: number };
+  reasonText: string;
+}
+
+/**
+ * 수시·교과 정밀 판정:
+ * 1) 전형별 서류 반영비율(docRatio)과 고교유형/학업수준(competitive) 반영
+ * 2) 요구컷 위치(reqPct) · 학과 분포폭(cutGap) · 충원율(replAvg) 기반 동적 판정 구간
+ * 3) 2028 수능최저 교차검증(미달 위험 시 안정 배제)
+ */
+export function evaluateSusiPrecision(
+  row: SusiSimRow,
+  profile: StudentProfile,
+  effectiveStudentPct: number
+): SusiPrecisionResult {
+  const csatResult = evaluateCsatMinStatus(row.csatRule, profile);
+  const hsType = normalizeHighSchoolType(profile.highSchoolType);
+  const docRatio = row.docRatio ?? 0;
+
+  if (row.reqPct === null || Number.isNaN(row.reqPct)) {
+    return {
+      judgment: '참고(컷미공개)',
+      diffPct: null,
+      schoolAdjApplied: 0,
+      csatResult,
+      thresholds: { stable: 2.0, fit: -1.0, reach: -4.0 },
+      reasonText: '70%컷이 공식 공개되지 않은 모집단위입니다.',
+    };
+  }
+
+  // Dynamic thresholds scaled by selectivity & department spread/replenishment
+  let scale = 1.0;
+  if (row.reqPct <= 4.5) scale = 0.65;
+  else if (row.reqPct <= 12.0) scale = 0.65 + ((row.reqPct - 4.5) / 7.5) * 0.35;
+  else scale = Math.min(1.25, 1.0 + ((row.reqPct - 12.0) / 30.0) * 0.25);
+
+  if ((row.cutGap ?? 0) >= 0.45 || (row.replAvg ?? 0) >= 150) {
+    scale = Math.min(1.35, scale + 0.12);
+  }
+
+  const stableTh = Math.round(2.0 * scale * 10) / 10;
+  const fitTh = -Math.round(1.0 * scale * 10) / 10;
+  const reachTh = -Math.round(4.0 * scale * 10) / 10;
+
+  // School-level effect ONLY on 교과+서류 정성 혼합 전형 (docRatio > 0)
+  const mockTopPct = 100 - getEffectiveMockPct(profile);
+  const academicGap = effectiveStudentPct - mockTopPct; // positive = mock rank much better than school grade
+  let schoolAdjApplied = 0;
+  if (docRatio >= 10) {
+    const docWeight = Math.min(1.0, docRatio / 40);
+    if (hsType !== 'general') {
+      schoolAdjApplied = Math.round((0.5 + 0.7 * docWeight) * 10) / 10;
+    } else if (profile.generalSchoolLevel === 'competitive' || academicGap >= 8.0) {
+      schoolAdjApplied = Math.round((0.4 + 0.6 * docWeight) * 10) / 10;
+    } else if (docRatio >= 30 && academicGap <= -15.0) {
+      schoolAdjApplied = -0.5;
+    }
+  }
+
+  const diffPct = row.reqPct - effectiveStudentPct + schoolAdjApplied;
+
+  if (row.yrCnt === 1) {
+    return {
+      judgment: '참고(단년도)',
+      diffPct,
+      schoolAdjApplied,
+      csatResult,
+      thresholds: { stable: stableTh, fit: fitTh, reach: reachTh },
+      reasonText: '1개년 데이터만 존재해 단정적 적정·안정 판정을 보류했습니다.',
+    };
+  }
+  if (profile.customCumPct === null && profile.grade5 < 1.5 && row.reqPct <= 10.0) {
+    return {
+      judgment: '참고(1등급내 경합)',
+      diffPct,
+      schoolAdjApplied,
+      csatResult,
+      thresholds: { stable: stableTh, fit: fitTh, reach: reachTh },
+      reasonText: '1등급 내 세밀한 석차 입력 시 정밀 비교됩니다.',
+    };
+  }
+
+  let judgment: SusiJudgment;
+  if (diffPct >= stableTh) judgment = '안정';
+  else if (diffPct >= fitTh) judgment = '적정';
+  else if (diffPct >= reachTh) judgment = '소신';
+  else judgment = '상향';
+
+  let reasonText =
+    docRatio > 0
+      ? `교과+서류${docRatio}% 혼합형 · 동적 판정폭(적정 ${fitTh.toFixed(1)}~+${stableTh.toFixed(1)}%p)`
+      : `순수 정량 교과(서류0%) · 동적 판정폭(적정 ${fitTh.toFixed(1)}~+${stableTh.toFixed(1)}%p)`;
+
+  if (csatResult.status === 'fail_risk' && (judgment === '안정' || judgment === '적정')) {
+    judgment = '소신';
+    reasonText = `내신은 여유권이나 ${csatResult.label}으로 소신 하향 조정`;
+  }
+
+  return {
+    judgment,
+    diffPct,
+    schoolAdjApplied,
+    csatResult,
+    thresholds: { stable: stableTh, fit: fitTh, reach: reachTh },
+    reasonText,
+  };
+}
+
+export interface HakjongPrecisionResult {
+  judgment: HakjongPosition;
+  diffPct: number | null;
+  appliedGenAdj: number;
+  csatResult: CsatMinResult;
+}
+
+export function evaluateHakjongPrecision(
+  row: SusiSimRow,
+  profile: StudentProfile,
+  effectiveStudentPct: number
+): HakjongPrecisionResult {
+  const hsType = normalizeHighSchoolType(profile.highSchoolType);
+  const csatResult = evaluateCsatMinStatus(row.csatRule, profile);
+  const baseAdj = row.genAdjPct ?? (row.hsBias === 'high' ? 4.0 : 0.0);
+  const appliedGenAdj =
+    hsType === 'general' && baseAdj > 0
+      ? profile.generalSchoolLevel === 'competitive'
+        ? Math.round(baseAdj * 0.65 * 10) / 10
+        : baseAdj
+      : 0;
+
+  const judgment = evaluateHakjongPosition(
+    row.reqPct,
+    profile.grade5,
+    profile.customCumPct,
+    effectiveStudentPct,
+    row.yrCnt,
+    row.hsBias,
+    hsType,
+    appliedGenAdj,
+    row.eligFlag
+  );
+  const diffPct = row.reqPct !== null ? row.reqPct - effectiveStudentPct : null;
+  return { judgment, diffPct, appliedGenAdj, csatResult };
+}
+
+export interface JeongsiPrecisionResult {
+  judgment: JeongsiJudgment;
+  diffPct: number | null;
+  effectiveStudentPct: number;
+  effectiveCutPct: number | null;
+  weightedStudentPct: number;
+  baseStudentPct: number;
+  subjectDelta: number;
+  engDelta: number;
+  metricDelta: number;
+  susiDelta: number;
+  thresholds: { stable: number; fit: number; reach: number };
+  badges: Array<{ label: string; tone: 'good' | 'info' | 'warn' | 'danger' }>;
+  reasonText: string;
+}
+
+/**
+ * 정시 대학별 맞춤 환산·판정 엔진:
+ * 1) 과목별(국·수·탐) 반영비율 가중 백분위 vs 과목별 입결 가중 컷
+ * 2) 대학별 영어 등급 감점 차등
+ * 3) 표준점수(+변표) 대학 vs 백분위 대학 난이도 유불리
+ * 4) 2028 정시 학생부 반영(susiPct2028) 보수 보정
+ * 5) 상위권 비선형 밀집도 임계값 적용
+ */
+export function evaluateJeongsiPrecision(
+  row: JeongsiSimRow,
+  profile: StudentProfile,
+  effectiveSusiCumPct: number
+): JeongsiPrecisionResult {
+  const baseStudentPct = getEffectiveMockPct(profile);
+  const badges: JeongsiPrecisionResult['badges'] = [];
+
+  if (row.avg === null || Number.isNaN(row.avg)) {
+    return {
+      judgment: '참고(미공개)',
+      diffPct: null,
+      effectiveStudentPct: baseStudentPct,
+      effectiveCutPct: null,
+      weightedStudentPct: baseStudentPct,
+      baseStudentPct,
+      subjectDelta: 0,
+      engDelta: 0,
+      metricDelta: 0,
+      susiDelta: 0,
+      thresholds: { stable: 1.5, fit: -0.5, reach: -2.5 },
+      badges,
+      reasonText: '백분위 70%컷이 미공개된 모집단위입니다.',
+    };
+  }
+
+  const w = row.weights ?? { kor: 0.333, math: 0.333, tam: 0.334, label: '국33·수33·탐33' };
+  const isDetailed =
+    profile.jeongsiInputMode === 'detailed' &&
+    profile.korPct !== null &&
+    profile.mathPct !== null &&
+    profile.tamPct !== null;
+
+  let weightedStudentPct = baseStudentPct;
+  let effectiveCutPct = row.avg;
+  if (isDetailed) {
+    weightedStudentPct =
+      w.kor * profile.korPct! + w.math * profile.mathPct! + w.tam * profile.tamPct!;
+    if (row.kAvg && row.mAvg && row.tAvg) {
+      // Blend subject-weighted cut (60%) with reported 3yr avg (40%) to stay faithful to reported 70% cut
+      const subjCut = w.kor * row.kAvg + w.math * row.mAvg + w.tam * row.tAvg;
+      effectiveCutPct = row.avg * 0.65 + subjCut * 0.35;
+    }
+  }
+  const subjectDelta = Math.round((weightedStudentPct - baseStudentPct) * 10) / 10;
+
+  // English grade penalty delta relative to expected tier of this department
+  const engPen = row.engPen ?? [0, 0.6, 1.6, 3.2, 5.0];
+  const expectedEng = Math.max(
+    1,
+    Math.min(4, Math.round(row.eAvg ?? (row.avg >= 93 ? 1 : row.avg >= 84 ? 2 : 3)))
+  );
+  const stuEngIdx = Math.max(1, Math.min(5, Math.round(profile.engGrade || 2))) - 1;
+  const expEngIdx = expectedEng - 1;
+  const rawEngDelta = (engPen[expEngIdx] ?? 0) - (engPen[stuEngIdx] ?? 0);
+  const engDelta = Math.round(Math.max(-3.5, Math.min(0.4, rawEngDelta)) * 100) / 100;
+
+  // Score metric (표점+변표 vs 백분위) leverage
+  const metric = row.metric ?? '표준점수+변표';
+  const isStdUniv = metric === '표준점수+변표' || metric === '표준점수';
+  const isPctUniv = metric === '백분위';
+  let metricDelta = 0;
+
+  if (profile.examDiffPref === 'hard_std') {
+    if (isStdUniv) {
+      metricDelta = 0.45;
+      badges.push({ label: '표점 유리 성향 적합', tone: 'good' });
+    } else if (isPctUniv) {
+      metricDelta = -0.25;
+    }
+  } else if (profile.examDiffPref === 'defend_pct') {
+    if (isPctUniv) {
+      metricDelta = 0.4;
+      badges.push({ label: '백분위 방어 적합', tone: 'good' });
+    } else if (isStdUniv) {
+      metricDelta = -0.2;
+    }
+  } else if (isDetailed && isStdUniv) {
+    const korStrong = profile.korPct! >= 95 && w.kor >= 0.36;
+    const mathStrong = profile.mathPct! >= 95 && w.math >= 0.36;
+    if (korStrong || mathStrong) {
+      metricDelta = 0.35;
+      badges.push({ label: '고득점 표점 레버리지', tone: 'good' });
+    }
+  }
+
+  // 2028 정시 학생부 반영 보수 보정
+  const susiPct2028 = row.susiPct2028 ?? 0;
+  let susiDelta = 0;
+  const approxNatTopPct = Math.max(0.1, 100 - weightedStudentPct);
+  if (susiPct2028 >= 10 && effectiveSusiCumPct - approxNatTopPct >= 18.0) {
+    susiDelta = -Math.round(Math.min(1.2, (susiPct2028 / 40) * 1.1) * 100) / 100;
+    badges.push({ label: `2028 학생부${susiPct2028}% 불리주의`, tone: 'warn' });
+  } else if (susiPct2028 >= 15) {
+    badges.push({ label: `2028 학생부${susiPct2028}% 반영`, tone: 'info' });
+  }
+
+  if (subjectDelta >= 0.6) {
+    badges.push({ label: `반영비율 +${subjectDelta.toFixed(1)}p 유리`, tone: 'good' });
+  } else if (subjectDelta <= -0.6) {
+    badges.push({ label: `반영비율 ${subjectDelta.toFixed(1)}p 불리`, tone: 'warn' });
+  }
+  if (engDelta <= -0.8) {
+    badges.push({ label: `영어 ${profile.engGrade}등급 감점주의`, tone: 'warn' });
+  }
+
+  const effectiveStudentPct =
+    Math.round(Math.max(0, Math.min(100, weightedStudentPct + engDelta + metricDelta + susiDelta)) * 100) /
+    100;
+  const diffPct = Math.round((effectiveStudentPct - effectiveCutPct) * 100) / 100;
+
+  // Non-linear upper-tier compression thresholds
+  let thresholds: { stable: number; fit: number; reach: number };
+  if (effectiveCutPct >= 96.5) {
+    thresholds = { stable: 0.8, fit: -0.3, reach: -1.2 };
+  } else if (effectiveCutPct >= 93.0) {
+    thresholds = { stable: 1.1, fit: -0.4, reach: -1.8 };
+  } else if (effectiveCutPct >= 85.0) {
+    thresholds = { stable: 1.5, fit: -0.5, reach: -2.5 };
+  } else {
+    thresholds = { stable: 1.8, fit: -0.7, reach: -3.0 };
+  }
+
+  let judgment: JeongsiJudgment;
+  if (diffPct >= thresholds.stable) judgment = '안정';
+  else if (diffPct >= thresholds.fit) judgment = '적정';
+  else if (diffPct >= thresholds.reach) judgment = '소신';
+  else judgment = '상향';
+
+  const reasonParts = [`${metric}(${w.label})`];
+  if (isDetailed && Math.abs(subjectDelta) >= 0.2) {
+    reasonParts.push(`가중 ${subjectDelta >= 0 ? '+' : ''}${subjectDelta.toFixed(1)}p`);
+  }
+  if (engDelta <= -0.4) {
+    reasonParts.push(`영어 ${engDelta.toFixed(1)}p`);
+  }
+  if (susiDelta < 0) {
+    reasonParts.push(`내신 ${susiDelta.toFixed(1)}p`);
+  }
+
+  return {
+    judgment,
+    diffPct,
+    effectiveStudentPct,
+    effectiveCutPct: Math.round(effectiveCutPct * 100) / 100,
+    weightedStudentPct: Math.round(weightedStudentPct * 100) / 100,
+    baseStudentPct,
+    subjectDelta,
+    engDelta,
+    metricDelta,
+    susiDelta,
+    thresholds,
+    badges: badges.slice(0, 3),
+    reasonText: reasonParts.join(' · '),
+  };
+}
+
+/**
+ * 엑셀 Sheet 4 Z17:Z... 정시 판정 수식 1:1 구현 (기본 호환용)
  */
 export function evaluateJeongsiJudgment(
   avgPct70: number | null,

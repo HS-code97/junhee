@@ -87,27 +87,27 @@ export const JudgmentPrincipleModal: React.FC<JudgmentPrincipleModalProps> = ({
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               <div className="rounded-2xl bg-[#F6F5FA] p-3 ring-1 ring-[#E8E6F0]">
                 <div className="text-[11.5px] font-extrabold text-[#1F1B2C]">
-                  ① 모집단이 다릅니다
+                  ① 모집단·지역 자격이 다릅니다
                 </div>
                 <p className="mt-1 text-[11px] text-[#5F5A70]">
-                  정시 백분위는 <strong>전국 수험생 전체</strong> 기준이지만, 수시 내신 상위 %는{' '}
-                  <strong>소속 고교 1개교 내부</strong> 석차입니다. 화면에 ‘교내 석차’와 ‘전국 백분위’를 명확히 구분 표기했습니다.
+                  정시 백분위는 <strong>전국 응시자</strong> 기준이지만, 수시 내신 상위 %는{' '}
+                  <strong>소속 고교 1개교 내부</strong> 석차입니다. 또한 지방대육성법상 <strong>고교 소재 17개 시·도</strong>가 맞지 않는 타 권역 지역인재전형과 특수자격 전형은 자동 제외합니다.
                 </p>
               </div>
               <div className="rounded-2xl bg-[#F6F5FA] p-3 ring-1 ring-[#E8E6F0]">
                 <div className="text-[11.5px] font-extrabold text-[#1F1B2C]">
-                  ② 학종 70%컷은 고교유형 혼재
+                  ② 교과도 정량 vs 정성혼합 분리
                 </div>
                 <p className="mt-1 text-[11px] text-[#5F5A70]">
-                  서울대 일반전형·연세대 활동우수형·고려대 계열적합형 등은 <strong>자사고·외고·과고·영재고</strong> 합격자 비중이 높아 전체 70%컷이 낮게 보입니다. <strong>대학알리미 4-자 실측 비율 + 50↔70컷 분포폭</strong>으로 일반고에 최대 -4.5%p 차등 보정을 적용합니다.
+                  2028 개편으로 교과전형도 한양대(40%)·서울시립대(40%) 등 서류평가 반영 대학이 급증했습니다. 순수 정량(서류 0%)과 교과+서류 혼합형, <strong>2028 수능최저 충족 여부</strong>를 분리 반영합니다.
                 </p>
               </div>
               <div className="rounded-2xl bg-[#F6F5FA] p-3 ring-1 ring-[#E8E6F0]">
                 <div className="text-[11.5px] font-extrabold text-[#1F1B2C]">
-                  ③ 정성평가 + 5등급제 오차
+                  ③ 정시 백분위 ≠ 단순 상위 %
                 </div>
                 <p className="mt-1 text-[11px] text-[#5F5A70]">
-                  학종은 세특·선택과목·면접·수능최저가 합불을 가릅니다. 또한 5등급제는 구간 폭이 넓어(2등급 10~34%) 소수점 단위 확정 판정 대신 구간(Range) 비교로 완화했습니다.
+                  수능 백분위는 동점자 중간 순위로 산출되어 구간 밀집도가 다릅니다. <strong>표준점수(+변표) vs 백분위 대학</strong>, 영역별 반영비율, 영어 감점, 2028 정시 학생부 반영을 통합 환산합니다.
                 </p>
               </div>
             </div>
@@ -139,12 +139,12 @@ export const JudgmentPrincipleModal: React.FC<JudgmentPrincipleModalProps> = ({
                       <div className="text-[10px] font-medium text-[#7A748A]">+ 단년도 참고 (상향 제외)</div>
                     </td>
                     <td className="px-3 py-2.5 text-[#5F5A70]">
-                      교내 추정 상위% 대비 70%컷 차이로 산출
+                      교내 추정 상위% 대비 70%컷 차이 + <strong>학과별 동적 판정폭</strong>
                       <br />
-                      • <strong>안정</strong>(+2.0%p↑) · <strong>적정</strong>(-1.0~+2.0%p) ·{' '}
-                      <strong>소신</strong>(-4.0~-1.0%p)
-                      <br />• <strong>상향(-4.0%p↓)</strong>은 과다 추천 방지를 위해 비교 목록에서 제외
-                      <br />• <strong>1개년 표본</strong>은 확정 판정에서 제외(<code>단년도 참고</code>), 연도별 편차 0.5등급↑은 <code>변동성 주의</code> 표시
+                      • 최상위권(상위 4.5%↓)은 촘촘한 폭(0.65배), 중위·고충원 학과는 실측 분포 반영
+                      <br />
+                      • <strong>교과+서류 혼합(10~40%)</strong>은 고교유형/학업수준·수능학력 보완 반영, <strong>수능최저 미달 위험</strong> 시 안정 배제
+                      <br />• <strong>상향</strong>은 과다 추천 방지를 위해 제외, <strong>1개년 표본</strong>은 <code>단년도 참고</code>로 분리
                     </td>
                   </tr>
                   <tr>
@@ -159,9 +159,9 @@ export const JudgmentPrincipleModal: React.FC<JudgmentPrincipleModalProps> = ({
                       </div>
                     </td>
                     <td className="px-3 py-2.5 text-[#5F5A70]">
-                      내신 숫자만으로 합격을 단정하지 않고 <strong>고교유형 4분류 맞춤 해석</strong> 제공
-                      <br />• <strong>3중 실증 보정(일반고):</strong> 대학알리미 실측 자사·특목·영재 비율(15/22/30/35%↑)과 50↔70컷 분포폭(0.45↑)에 따라 <strong>0 / -1.5 / -3.0 / -4.5%p</strong> 차등 적용
-                      <br />• <strong>자사고·외고·과고:</strong> 임의 추정 컷 생성 없이 원수치 + <strong>2028 서울대 지균 지원배제·외고 자연계 교차·과고 의약학 주의</strong> 및 맞춤 체크리스트 제공
+                      내신 숫자만으로 합격을 단정하지 않고 <strong>고교유형 4분류 + 학업수준 맞춤 해석</strong> 제공
+                      <br />• <strong>3중 실증 보정(일반고):</strong> 대학알리미 실측 자사·특목·영재 비율과 50↔70컷 분포폭에 따라 <strong>0 / -1.5 / -3.0 / -4.5%p</strong> 차등(학력우수 일반고는 35% 완화)
+                      <br />• <strong>자사고·외고·과고:</strong> 원수치 + <strong>2028 서울대 지균 지원배제·외고 자연계 교차·과고 의약학 주의</strong> 안내
                     </td>
                   </tr>
                   <tr>
@@ -170,12 +170,12 @@ export const JudgmentPrincipleModal: React.FC<JudgmentPrincipleModalProps> = ({
                     </td>
                     <td className="px-3 py-2.5 font-bold text-[#1F1B2C]">
                       안정 · 적정 · 소신
-                      <div className="text-[10px] font-medium text-[#7A748A]">(상향 제외)</div>
+                      <div className="text-[10px] font-medium text-[#7A748A]">(대학별 가중 환산 · 상향 제외)</div>
                     </td>
                     <td className="px-3 py-2.5 text-[#5F5A70]">
-                      전국 국수탐 평균 백분위 70%컷 대비 내 모의고사 백분위 차이
-                      <br />• <strong>안정</strong>(+1.5p↑) · <strong>적정</strong>(-0.5~+1.5p) ·{' '}
-                      <strong>소신</strong>(-2.5~-0.5p) · <strong>상향(-2.5p↓) 제외</strong>
+                      대학·계열별 <strong>국·수·탐 가중 백분위 + 영어 감점 + 표점/백분위 유불리 + 2028 정시 학생부%</strong> 반영
+                      <br />• <strong>상위권 비선형 밀집도:</strong> 96.5↑ 구간은 적정 폭 축소(-0.3~+0.8p), 85~93 구간(-0.5~+1.5p), 85↓ 구간(-0.7~+1.8p)
+                      <br />• <strong>표점(+변표) vs 백분위:</strong> 불수능 고득점은 표점 대학이, 동점자 방어는 백분위 대학이 유리
                     </td>
                   </tr>
                   <tr>
@@ -217,7 +217,14 @@ export const JudgmentPrincipleModal: React.FC<JudgmentPrincipleModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="border-t border-[#EFEFF4] px-5 py-3 flex justify-end">
+        <div className="border-t border-[#EFEFF4] px-5 py-3 flex flex-wrap items-center justify-between gap-2">
+          <a
+            href={`${import.meta.env.BASE_URL}logic.html`}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#EFEBFB] px-3.5 py-2 text-xs font-extrabold text-[#4A3B82] ring-1 ring-[#D8CEEF] transition hover:bg-[#E4DBFA]"
+          >
+            <BookOpenCheck className="h-3.5 w-3.5 text-[#6350A8]" />
+            전체 수식 · 대학별 기준 · 실시간 판정 절차 웹페이지 열기 →
+          </a>
           <button
             type="button"
             onClick={onClose}

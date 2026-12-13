@@ -1,5 +1,32 @@
 export type HighSchoolType = 'general' | 'jasago' | 'foreign' | 'science';
 
+export type RegionCode =
+  | '서울'
+  | '경기'
+  | '인천'
+  | '강원'
+  | '대전'
+  | '세종'
+  | '충남'
+  | '충북'
+  | '광주'
+  | '전남'
+  | '전북'
+  | '대구'
+  | '경북'
+  | '부산'
+  | '울산'
+  | '경남'
+  | '제주';
+
+export type GeneralSchoolLevel = 'normal' | 'competitive';
+
+export type StudentGender = 'any' | 'male' | 'female';
+
+export type JeongsiInputMode = 'simple' | 'detailed';
+
+export type ExamDiffPref = 'neutral' | 'hard_std' | 'defend_pct';
+
 export type SimMode = 'gyogwa' | 'hakjong' | 'jeongsi';
 
 export type SusiJudgment =
@@ -36,6 +63,48 @@ export interface StudentProfile {
   mockPct: number;
   /** ④ 출신 고교 유형 (학종 해석 보정용) */
   highSchoolType: HighSchoolType;
+  /** ⑤ 고교 소재 시·도 (지역인재 지원자격 매칭용) */
+  region: RegionCode;
+  /** ⑥ 일반고 세부 학업 분위기 (평준화 vs 학군·비평준) */
+  generalSchoolLevel: GeneralSchoolLevel;
+  /** ⑦ 성별 필터 (여대 제외 여부) */
+  gender: StudentGender;
+  /** ⑧ 정시 입력 모드 (간편 평균 vs 과목별 정밀) */
+  jeongsiInputMode: JeongsiInputMode;
+  /** ⑨ 과목별 백분위 (detailed 모드 시 사용) */
+  korPct: number | null;
+  mathPct: number | null;
+  tamPct: number | null;
+  /** ⑩ 영어 모의고사 등급 (1 ~ 5) */
+  engGrade: number;
+  /** ⑪ 시험 난이도/유불리 성향 */
+  examDiffPref: ExamDiffPref;
+}
+
+export interface CsatRule {
+  req: boolean;
+  cnt: number;
+  sum: number;
+  label: string;
+  each?: number;
+  hist?: boolean;
+}
+
+export type SpecAdmissionType =
+  | 'vocational_worker'
+  | 'agri_special'
+  | 'social_care'
+  | 'military_contract'
+  | 'practical_arts'
+  | 'abolished_2028';
+
+export type JeongsiScoreMetric = '표준점수+변표' | '표준점수' | '백분위' | '등급+백분위';
+
+export interface JeongsiSubjectWeights {
+  kor: number;
+  math: number;
+  tam: number;
+  label: string;
 }
 
 export interface SusiSimRow {
@@ -75,6 +144,20 @@ export interface SusiSimRow {
   interview?: boolean;
   /** 전형 특성 요약 태그 */
   tags?: string[];
+  /** 지역인재 지원 가능 시·도 목록 */
+  regAllowed?: RegionCode[];
+  /** 특수지원자격/실기/군계약/폐지 구분 */
+  specType?: SpecAdmissionType;
+  /** 여대 여부 */
+  womens?: boolean;
+  /** 2028 교과전형 서류/정성 반영 비율(%) */
+  docRatio?: number;
+  /** 2028 수능최저 세부 기준 */
+  csatRule?: CsatRule;
+  /** 3개년 평균 충원율(%) */
+  replAvg?: number;
+  /** 3개년 평균 수능최저 충족률(%) */
+  minPassAvg?: number;
 }
 
 export interface JeongsiSimRow {
@@ -96,6 +179,19 @@ export interface JeongsiSimRow {
   q26: number | null;
   r26: number | null;
   note: string;
+  yrCnt?: number;
+  metric?: JeongsiScoreMetric;
+  weights?: JeongsiSubjectWeights;
+  engPen?: number[];
+  regAllowed?: RegionCode[];
+  specType?: SpecAdmissionType;
+  womens?: boolean;
+  susiPct2028?: number;
+  susiNote2028?: string;
+  kAvg?: number;
+  mAvg?: number;
+  tAvg?: number;
+  eAvg?: number;
 }
 
 export interface SusiRawRow {

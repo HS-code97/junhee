@@ -5,6 +5,7 @@ import type {
   JeongsiRawRow,
   JeongsiSimRow,
   Reform2028Item,
+  StudentProfile,
   SusiRawRow,
   SusiSimRow,
   UnivExtraPayload,
@@ -13,8 +14,14 @@ import type {
 import {
   HIGH_SCHOOL_LABELS,
   JUDGMENT_STYLES,
+  checkRowEligibility,
+  evaluateCsatMinStatus,
   evaluateHsStrategyBadge,
+  evaluateJeongsiPrecision,
+  evaluateSusiPrecision,
+  getEffectiveStudentCumPct,
   normalizeHighSchoolType,
+  normalizeRegionCode,
 } from '../lib/simulatorEngine';
 import { UnivLogo } from './UnivLogo';
 
@@ -50,6 +57,7 @@ interface DeptDetailSheetProps {
   univExtra?: UnivExtraPayload | null;
   hsStat?: UnivHsTypeStat;
   hsType?: HighSchoolType;
+  profile?: StudentProfile;
   isFav: boolean;
   onToggleFav: () => void;
 }
@@ -64,6 +72,7 @@ export const DeptDetailSheet: React.FC<DeptDetailSheetProps> = ({
   univExtra,
   hsStat,
   hsType = 'general',
+  profile,
   isFav,
   onToggleFav,
 }) => {
@@ -450,6 +459,88 @@ export const DeptDetailSheet: React.FC<DeptDetailSheetProps> = ({
                 </div>
               )}
 
+              {simRow && profile && (() => {
+                const effCum = getEffectiveStudentCumPct(profile.grade5, profile.customCumPct);
+                const elig = checkRowEligibility(simRow, profile, true);
+                const csatRes = evaluateCsatMinStatus(simRow.csatRule, profile);
+                const susiPrec =
+                  target.typeLabel === '교과'
+                    ? evaluateSusiPrecision(simRow, profile, effCum)
+                    : null;
+                const docRatio = simRow.docRatio ?? 0;
+                const sReg = normalizeRegionCode(profile.region);
+
+                return (
+                  <div className="mt-3 rounded-2xl bg-[#FAF9FC] p-3.5 ring-1 ring-[#E4E2EC] space-y-2 text-[11px]">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="text-xs font-extrabold text-[#1F1B2C]">
+                        🎯 내 프로필({sReg} · {HIGH_SCHOOL_LABELS[activeHs].short}) 맞춤 진단
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ring-1 ${
+                          elig.isRegionalMismatch
+                            ? 'bg-[#FEE2E2] text-[#991B1B] ring-[#FCA5A5]'
+                            : elig.isRegionalMatch
+                              ? 'bg-[#E8F6F1] text-[#1D6E5C] ring-[#BEE4D7]'
+                              : 'bg-white text-[#494459] ring-[#DFDDE8]'
+                        }`}
+                      >
+                        {elig.isRegionalMismatch
+                          ? `지원불가 (허용지역: ${simRow.regAllowed?.join('·')})`
+                          : elig.isRegionalMatch
+                            ? `${sReg} 지역인재 지원가능`
+                            : '전국 단위 지원가능'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                      <div className="rounded-xl bg-white p-2.5 ring-1 ring-[#E8E6F0]">
+                        <div className="font-bold text-[#686378]">전형 평가 방식</div>
+                        <div className="mt-0.5 font-extrabold text-[#1F1B2C]">
+                          {target.typeLabel === '교과'
+                            ? docRatio > 0
+                              ? `교과 ${100 - docRatio}% + 서류·정성 ${docRatio}%`
+                              : '순수 교과 정량 100% (고교수준 미보정)'
+                            : '학생부종합 정성평가 (고교유형·세특 중심)'}
+                        </div>
+                        {susiPrec && (
+                          <div className="mt-0.5 text-[10px] text-[#5F5A70]">{susiPrec.reasonText}</div>
+                        )}
+                      </div>
+
+                      <div className="rounded-xl bg-white p-2.5 ring-1 ring-[#E8E6F0]">
+                        <div className="font-bold text-[#686378]">2028 수능최저 시뮬레이션</div>
+                        <div
+                          className={`mt-0.5 font-extrabold ${
+                            csatRes.status === 'fail_risk'
+                              ? 'text-[#991B1B]'
+                              : csatRes.status === 'pass_border'
+                                ? 'text-[#8F5B10]'
+                                : csatRes.status === 'pass_safe'
+                                  ? 'text-[#1D6E5C]'
+                                  : 'text-[#494459]'
+                          }`}
+                        >
+                          {csatRes.label}
+                        </div>
+                        <div className="mt-0.5 text-[10px] text-[#5F5A70]">{csatRes.detail}</div>
+                      </div>
+                    </div>
+
+                    {(simRow.replAvg !== undefined || simRow.minPassAvg !== undefined) && (
+                      <div className="flex flex-wrap items-center gap-2 text-[10.5px] font-semibold text-[#5F5A70] tabular-nums">
+                        {simRow.replAvg !== undefined && (
+                          <span>• 평균 충원율 <strong>{simRow.replAvg.toFixed(1)}%</strong></span>
+                        )}
+                        {simRow.minPassAvg !== undefined && (
+                          <span>• 평균 수능최저 충족률 <strong>{simRow.minPassAvg.toFixed(1)}%</strong></span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
               {/* 50% ↔ 70% Grade Cut Spread & gradeStd */}
               {simRow &&
                 ((simRow.cutGap !== null && simRow.cutGap !== undefined) ||
@@ -714,32 +805,102 @@ export const DeptDetailSheet: React.FC<DeptDetailSheetProps> = ({
         })()}
 
         {target.mode === 'jeongsi' && target.sim && (
-          <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl bg-[#F6F5FA] p-3 text-center ring-1 ring-[#E8E6F0]">
-            <div>
-              <div className="text-[11px] font-semibold text-[#686378]">
-                {target.sim.basis === '입학처80%평균'
-                  ? '입학처 80%평균'
-                  : target.sim.basis === '70%컷+80%평균보완'
-                    ? '70%컷(+80%보완)'
-                    : '국수탐 백분위 70%컷'}
+          <>
+            <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl bg-[#F6F5FA] p-3 text-center ring-1 ring-[#E8E6F0]">
+              <div>
+                <div className="text-[11px] font-semibold text-[#686378]">
+                  {target.sim.basis === '입학처80%평균'
+                    ? '입학처 80%평균'
+                    : target.sim.basis === '70%컷+80%평균보완'
+                      ? '70%컷(+80%보완)'
+                      : '국수탐 백분위 70%컷'}
+                </div>
+                <div className="mt-0.5 text-base font-extrabold text-[#1F1B2C] tabular-nums">
+                  {fmt(target.sim.avg, 2)}
+                </div>
               </div>
-              <div className="mt-0.5 text-base font-extrabold text-[#1F1B2C] tabular-nums">
-                {fmt(target.sim.avg, 2)}
+              <div>
+                <div className="text-[11px] font-semibold text-[#686378]">3개년 추이</div>
+                <div className="mt-0.5 text-sm font-extrabold text-[#1F1B2C] tabular-nums">
+                  {target.sim.trend}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] font-semibold text-[#686378]">26학년도 경쟁률</div>
+                <div className="mt-0.5 text-base font-extrabold text-[#1F1B2C] tabular-nums">
+                  {target.sim.r26 ? `${target.sim.r26.toFixed(2)}:1` : '-'}
+                </div>
               </div>
             </div>
-            <div>
-              <div className="text-[11px] font-semibold text-[#686378]">3개년 추이</div>
-              <div className="mt-0.5 text-sm font-extrabold text-[#1F1B2C] tabular-nums">
-                {target.sim.trend}
-              </div>
-            </div>
-            <div>
-              <div className="text-[11px] font-semibold text-[#686378]">26학년도 경쟁률</div>
-              <div className="mt-0.5 text-base font-extrabold text-[#1F1B2C] tabular-nums">
-                {target.sim.r26 ? `${target.sim.r26.toFixed(2)}:1` : '-'}
-              </div>
-            </div>
-          </div>
+
+            {profile && (() => {
+              const effCum = getEffectiveStudentCumPct(profile.grade5, profile.customCumPct);
+              const jPrec = evaluateJeongsiPrecision(target.sim!, profile, effCum);
+              return (
+                <div className="mt-3 rounded-2xl bg-[#F5FBF9] p-3.5 ring-1 ring-[#C3E6DF] space-y-2 text-[11px]">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="text-xs font-extrabold text-[#1E6F64]">
+                      🧮 이 대학 정시 맞춤 환산 · 유불리 분석
+                    </span>
+                    <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-extrabold text-[#1F1B2C] ring-1 ring-[#C3E6DF]">
+                      {target.sim!.metric ?? '표준점수+변표'} · {target.sim!.weights?.label ?? '균등'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 text-center tabular-nums">
+                    <div className="rounded-xl bg-white p-2 ring-1 ring-[#DFECE9]">
+                      <div className="text-[10px] text-[#686378]">내 단순 평균</div>
+                      <div className="font-extrabold text-[#1F1B2C]">{jPrec.baseStudentPct.toFixed(1)}</div>
+                    </div>
+                    <div className="rounded-xl bg-white p-2 ring-1 ring-[#DFECE9]">
+                      <div className="text-[10px] text-[#686378]">반영비율 가중</div>
+                      <div className="font-extrabold text-[#0E7D70]">
+                        {jPrec.weightedStudentPct.toFixed(1)}{' '}
+                        <span className="text-[10px]">
+                          ({jPrec.subjectDelta >= 0 ? '+' : ''}
+                          {jPrec.subjectDelta.toFixed(1)})
+                        </span>
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-white p-2 ring-1 ring-[#DFECE9]">
+                      <div className="text-[10px] text-[#686378]">영어·지표·내신</div>
+                      <div className="font-extrabold text-[#494459]">
+                        {(jPrec.engDelta + jPrec.metricDelta + jPrec.susiDelta) >= 0 ? '+' : ''}
+                        {(jPrec.engDelta + jPrec.metricDelta + jPrec.susiDelta).toFixed(1)}p
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-white p-2 ring-1 ring-[#DFECE9]">
+                      <div className="text-[10px] text-[#686378]">최종 환산 차이</div>
+                      <div
+                        className={`font-extrabold ${
+                          (jPrec.diffPct ?? 0) >= 0 ? 'text-[#1D6E5C]' : 'text-[#B53F74]'
+                        }`}
+                      >
+                        {jPrec.diffPct !== null
+                          ? `${jPrec.diffPct >= 0 ? '+' : ''}${jPrec.diffPct.toFixed(1)}p`
+                          : '-'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="text-[10.5px] leading-snug text-[#494459]">
+                    • <strong>적정 판정 기준(상위권 비선형 밀집 반영):</strong>{' '}
+                    {jPrec.thresholds.fit.toFixed(1)}p ~ +{jPrec.thresholds.stable.toFixed(1)}p
+                    {target.sim!.susiNote2028 && (
+                      <span> · <strong>2028 학생부:</strong> {target.sim!.susiNote2028}</span>
+                    )}
+                  </div>
+                  {(target.sim!.kAvg || target.sim!.mAvg || target.sim!.tAvg) && (
+                    <div className="text-[10.5px] font-semibold text-[#1E6F64] tabular-nums">
+                      • 학과 과거 과목별 70%컷(80%평균): 국어 {target.sim!.kAvg ?? '-'} · 수학{' '}
+                      {target.sim!.mAvg ?? '-'} · 탐구 {target.sim!.tAvg ?? '-'}
+                      {target.sim!.eAvg ? ` · 영어 ${target.sim!.eAvg}등급` : ''}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+          </>
         )}
 
         {/* 3-Year Raw Records Table */}
