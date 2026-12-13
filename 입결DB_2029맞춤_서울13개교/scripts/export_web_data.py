@@ -12,6 +12,7 @@ import shutil
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
+from statistics import NormalDist
 from typing import Any, Dict, List, Optional
 
 import pandas as pd
@@ -228,6 +229,83 @@ def resolve_susi_doc_ratio(u: str, u_logic: Dict[str, Any], t: str, adm: str) ->
     if u == "부산대" and "탐구" in adm:
         return 40
     return int(u_logic.get("gyogwaDocRatio", 0))
+
+
+STD_NORM = NormalDist(0.0, 1.0)
+
+
+def pct_to_std_z(pct: float) -> float:
+    """수능 백분위(0~100)를 표준점수 근사 공간(정규분포 z-score)으로 비선형 변환.
+    최상위권(96~100)에서의 급격한 표준점수 격차를 반영하되 만점(100) 발산을 방지."""
+    p = max(0.005, min(0.9965, pct / 100.0))
+    return STD_NORM.inv_cdf(p)
+
+
+def std_z_to_pct(z: float) -> float:
+    """표준점수 근사 z-score를 등가 백분위(0.5~99.8)로 역변환."""
+    return max(0.5, min(99.8, STD_NORM.cdf(z) * 100.0))
+
+
+def compute_jeongsi_effective_cut(
+    avg_pct: Optional[float],
+    p50_avg: Optional[float],
+    k_avg: Optional[float],
+    m_avg: Optional[float],
+    t_avg: Optional[float],
+    weights: Dict[str, Any],
+    metric: str,
+    yr_cnt: int,
+) -> Dict[str, Any]:
+    """어디가 70%컷 단일 표본 착시 및 표점 비선형 격차를 보정한 실효 컷 산출."""
+    if avg_pct is None:
+        return {"adjCut": None, "skewFlag": False, "skewNote": None}
+
+    is_std = metric in ("표준점수", "표준점수+변표")
+    w_k = float(weights.get("kor", 0.333))
+    w_m = float(weights.get("math", 0.333))
+    w_t = float(weights.get("tam", 0.334))
+
+    adj_cut = float(avg_pct)
+    skew_reasons: List[str] = []
+
+    if k_avg is not None and m_avg is not None and t_avg is not None:
+        if is_std:
+            z_cut = (
+                w_k * pct_to_std_z(k_avg)
+                + w_m * pct_to_std_z(m_avg)
+                + w_t * pct_to_std_z(t_avg)
+            )
+            subj_cut = std_z_to_pct(z_cut)
+        else:
+            subj_cut = w_k * k_avg + w_m * m_avg + w_t * t_avg
+
+        if subj_cut > avg_pct:
+            # 단순 백분위 평균이 가중치/표점 비선형성으로 실제보다 낮게 찍힌 경우 보수 상향
+            adj_cut = subj_cut
+        else:
+            # 단순 평균보다 낮게 나온 경우는 과도한 하향 왜곡을 막기 위해 50:50 혼합
+            adj_cut = avg_pct * 0.5 + subj_cut * 0.5
+
+        km_avg = (k_avg + m_avg) / 2.0
+        if avg_pct >= 90.0 and (km_avg - t_avg) >= 5.5:
+            skew_reasons.append(f"국·수 상위/탐구 편차(국{k_avg:.0f}·수{m_avg:.0f}·탐{t_avg:.1f})")
+        elif subj_cut - avg_pct >= 0.7:
+            skew_reasons.append(f"가중·표점 환산 +{subj_cut - avg_pct:.1f}p")
+
+    # 50%컷 교차검증: 단일연도에서 70%컷이 50%컷 대비 비정상적으로 낮게 튄 경우 완화
+    if p50_avg is not None:
+        if p50_avg < avg_pct - 0.5:
+            skew_reasons.append("50%<70% 단일표본 역전")
+        elif yr_cnt == 1 and (p50_avg - adj_cut) >= 2.0:
+            adj_cut = (adj_cut + (p50_avg - 0.8)) / 2.0
+            skew_reasons.append("단일연도 70%컷 하방 튐 보정")
+
+    adj_cut = round(max(0.5, min(99.8, adj_cut)), 2)
+    skew_flag = bool(skew_reasons) or (adj_cut - avg_pct >= 0.7)
+    skew_note = " · ".join(skew_reasons[:2]) if skew_reasons else (
+        f"실효 환산 +{adj_cut - avg_pct:.1f}p" if skew_flag else None
+    )
+    return {"adjCut": adj_cut, "skewFlag": skew_flag, "skewNote": skew_note}
 
 
 def resolve_jeongsi_logic(u_logic: Dict[str, Any], tr: str, adm: str) -> Dict[str, Any]:
@@ -486,8 +564,9 @@ def main():
 
         susi_sim.append(row_obj)
 
-    # Sheet 4 Jeongsi Simulator Aggregation (70%컷 우선 + 공란 연도 입학처 80%평균 보완)
+    # Sheet 4 Jeongsi Simulator Aggregation (70%컷 우선 + 공란 연도 입학처 80%평균 보완 + 50%컷 교차검증)
     j_p70_map: Dict[tuple, List[float]] = defaultdict(list)
+    j_p50_map: Dict[tuple, List[float]] = defaultdict(list)
     j_off_map: Dict[tuple, List[float]] = defaultdict(list)
     j_k_map: Dict[tuple, List[float]] = defaultdict(list)
     j_m_map: Dict[tuple, List[float]] = defaultdict(list)
@@ -501,6 +580,8 @@ def main():
         k_base = (r["u"], r["gun"], r["adm"], r["stdDept"])
         if r["p70"] is not None and r["p70"] > 0:
             j_p70_map[(*k_base, r["yr"])].append(r["p70"])
+        if r["p50"] is not None and r["p50"] > 0:
+            j_p50_map[k_base].append(r["p50"])
         if r["offAvg"] is not None and r["offAvg"] > 0:
             j_off_map[(*k_base, r["yr"])].append(r["offAvg"])
         kv = r["k70"] if r["k70"] is not None and r["k70"] > 0 else r["offK"]
@@ -570,6 +651,24 @@ def main():
         m_arr = j_m_map.get(k_base, [])
         t_arr = j_t_map.get(k_base, [])
         e_arr = j_e_map.get(k_base, [])
+        p50_arr = j_p50_map.get(k_base, [])
+
+        k_avg = round(sum(k_arr) / len(k_arr), 1) if k_arr else None
+        m_avg = round(sum(m_arr) / len(m_arr), 1) if m_arr else None
+        t_avg = round(sum(t_arr) / len(t_arr), 1) if t_arr else None
+        e_avg = round(sum(e_arr) / len(e_arr), 2) if e_arr else None
+        p50_avg = round(sum(p50_arr) / len(p50_arr), 2) if p50_arr else None
+
+        eff_info = compute_jeongsi_effective_cut(
+            avg_pct=avg_pct,
+            p50_avg=p50_avg,
+            k_avg=k_avg,
+            m_avg=m_avg,
+            t_avg=t_avg,
+            weights=j_logic["weights"],
+            metric=j_logic["metric"],
+            yr_cnt=len(valid_pcts),
+        )
 
         j_obj: Dict[str, Any] = {
             "id": idx,
@@ -586,6 +685,7 @@ def main():
             "s26": src_by_yr[2026],
             "basis": basis,
             "avg": round(avg_pct, 6) if avg_pct is not None else None,
+            "adjCut": eff_info["adjCut"],
             "trend": format_jeongsi_trend(p24, p25, p26),
             "q26": j_quota26_map.get(k_base),
             "r26": j_rate26_map.get(k_base),
@@ -595,6 +695,12 @@ def main():
             "weights": j_logic["weights"],
             "engPen": j_logic["engPen"],
         }
+        if p50_avg is not None:
+            j_obj["p50Avg"] = p50_avg
+        if eff_info["skewFlag"]:
+            j_obj["skewFlag"] = True
+        if eff_info["skewNote"]:
+            j_obj["skewNote"] = eff_info["skewNote"]
         if reg_allowed:
             j_obj["regAllowed"] = reg_allowed
         if spec_type:
@@ -605,14 +711,14 @@ def main():
             j_obj["susiPct2028"] = j_logic["susiPct2028"]
         if j_logic.get("susiNote2028"):
             j_obj["susiNote2028"] = j_logic["susiNote2028"]
-        if k_arr:
-            j_obj["kAvg"] = round(sum(k_arr) / len(k_arr), 1)
-        if m_arr:
-            j_obj["mAvg"] = round(sum(m_arr) / len(m_arr), 1)
-        if t_arr:
-            j_obj["tAvg"] = round(sum(t_arr) / len(t_arr), 1)
-        if e_arr:
-            j_obj["eAvg"] = round(sum(e_arr) / len(e_arr), 2)
+        if k_avg is not None:
+            j_obj["kAvg"] = k_avg
+        if m_avg is not None:
+            j_obj["mAvg"] = m_avg
+        if t_avg is not None:
+            j_obj["tAvg"] = t_avg
+        if e_avg is not None:
+            j_obj["eAvg"] = e_avg
 
         jeongsi_sim.append(j_obj)
 

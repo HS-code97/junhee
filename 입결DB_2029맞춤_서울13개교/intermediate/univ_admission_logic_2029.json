@@ -82,7 +82,7 @@
           }
         ]
       },
-      "jeongsiMetric": "등급+백분위",
+      "jeongsiMetric": "표준점수",
       "jeongsiWeights": {
         "인문": {
           "kor": 0.333,
@@ -229,13 +229,7 @@
           "label": "의학 4합5"
         }
       },
-      "jeongsiMetric": "표준점수",
-      "jeongsiMetricOverrides": [
-        {
-          "match": "교과우수",
-          "metric": "백분위"
-        }
-      ],
+      "jeongsiMetric": "표준점수+변표",
       "jeongsiWeights": {
         "인문": {
           "kor": 0.357,
@@ -1035,7 +1029,7 @@
           "label": "최저 없음"
         }
       },
-      "jeongsiMetric": "표준점수",
+      "jeongsiMetric": "백분위",
       "jeongsiWeights": {
         "인문": {
           "kor": 0.444,

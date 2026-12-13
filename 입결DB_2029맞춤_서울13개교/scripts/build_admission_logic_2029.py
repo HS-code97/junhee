@@ -70,7 +70,7 @@ def build_data() -> Dict[str, Any]:
                     {"match": "지역균형", "rule": rule(False, 0, 0, "2028 최저 없음(일반고전용)")},
                 ],
             },
-            "jeongsiMetric": "등급+백분위",
+            "jeongsiMetric": "표준점수",
             "jeongsiWeights": {
                 "인문": w(100, 120, 80, "국33·수40·탐27"),
                 "자연": w(100, 120, 80, "국33·수40·탐27"),
@@ -116,10 +116,7 @@ def build_data() -> Dict[str, Any]:
                 ],
                 "medOverride": rule(True, 4, 5, "의학 4합5"),
             },
-            "jeongsiMetric": "표준점수",
-            "jeongsiMetricOverrides": [
-                {"match": "교과우수", "metric": "백분위"},
-            ],
+            "jeongsiMetric": "표준점수+변표",
             "jeongsiWeights": {
                 "인문": w(200, 200, 160, "국36·수36·탐29"),
                 "자연": w(200, 240, 200, "국31·수38·탐31"),
@@ -383,7 +380,7 @@ def build_data() -> Dict[str, Any]:
                 "gyogwaDefault": rule(True, 2, 6, "2합5~6"),
                 "hakjongDefault": NO_CSAT,
             },
-            "jeongsiMetric": "표준점수",
+            "jeongsiMetric": "백분위",
             "jeongsiWeights": {
                 "인문": w(40, 30, 20, "국44·수33·탐22"),
                 "자연": w(25, 35, 30, "국28·수39·탐33"),

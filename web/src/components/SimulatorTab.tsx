@@ -1285,17 +1285,27 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
                 <div className="mt-3 grid grid-cols-3 gap-2 rounded-2xl bg-[#F6F5FA] p-2.5 text-center tabular-nums">
                   <div>
                     <div className="text-[10px] font-semibold text-[#686378]">
-                      {r.basis === '입학처80%평균'
-                        ? '입학처 80%평균'
-                        : r.basis === '70%컷+80%평균보완'
-                          ? '70%컷(+80%보완)'
-                          : '국수탐 백분위 70%컷'}
+                      {r.rawCutPct !== null &&
+                      r.effectiveCutPct !== null &&
+                      Math.abs(r.effectiveCutPct - r.rawCutPct) >= 0.05
+                        ? '실효 환산 70%컷'
+                        : r.basis === '입학처80%평균'
+                          ? '입학처 80%평균'
+                          : r.basis === '70%컷+80%평균보완'
+                            ? '70%컷(+80%보완)'
+                            : '국수탐 백분위 70%컷'}
                     </div>
                     <div className="mt-0.5 text-sm font-extrabold text-[#1F1B2C]">
                       {r.effectiveCutPct !== null ? `${r.effectiveCutPct.toFixed(2)}` : '-'}
                     </div>
                     <div className="text-[9.5px] font-medium text-[#938DA3]">
-                      {r.yrCnt ? `${r.yrCnt}개년 · 높을수록 상위` : '높을수록 상위'}
+                      {r.rawCutPct !== null &&
+                      r.effectiveCutPct !== null &&
+                      Math.abs(r.effectiveCutPct - r.rawCutPct) >= 0.05
+                        ? `원수치 ${r.rawCutPct.toFixed(1)} · ${r.yrCnt ?? 1}개년`
+                        : r.yrCnt
+                          ? `${r.yrCnt}개년 · 높을수록 상위`
+                          : '높을수록 상위'}
                     </div>
                   </div>
                   <div>
@@ -1313,20 +1323,30 @@ export const SimulatorTab: React.FC<SimulatorTabProps> = ({
                     <div className="text-[10px] font-semibold text-[#686378]">대학 환산 차이</div>
                     <div
                       className={`mt-0.5 text-xs font-extrabold ${
-                        r.diffPct !== null && r.diffPct >= 0 ? 'text-[#1D6E5C]' : 'text-[#B53F74]'
+                        r.diffPct !== null && r.diffPct >= r.thresholds.fit
+                          ? 'text-[#1D6E5C]'
+                          : 'text-[#B53F74]'
                       }`}
                     >
                       {r.diffPct === null
                         ? '-'
                         : r.diffPct >= 0
-                          ? `+${r.diffPct.toFixed(1)}p 여유`
+                          ? `+${r.diffPct.toFixed(1)}p`
                           : `${r.diffPct.toFixed(1)}p 부족`}
                     </div>
                     <div className="text-[9.5px] font-medium text-[#938DA3]">
-                      적정 {r.thresholds.fit.toFixed(1)}~+{r.thresholds.stable.toFixed(1)}p
+                      적정 {r.thresholds.fit >= 0 ? '+' : ''}
+                      {r.thresholds.fit.toFixed(1)}~+{r.thresholds.stable.toFixed(1)}p
                     </div>
                   </div>
                 </div>
+
+                {r.skewFlag && r.skewNote && (
+                  <div className="mt-2 rounded-xl bg-[#FDF5E4]/70 px-2.5 py-1 text-[10.5px] font-semibold text-[#8F5B10] ring-1 ring-[#F2D7A4]/70">
+                    표본·표점 보정: {r.skewNote}
+                    {r.singleYrMargin > 0 ? ` · 단일연도 +${r.singleYrMargin.toFixed(1)}p` : ''}
+                  </div>
+                )}
 
                 <div className="mt-2.5 flex items-center justify-between text-[11px] text-[#7A748A] tabular-nums px-0.5">
                   <span>

@@ -617,6 +617,10 @@ export interface JeongsiPrecisionResult {
   diffPct: number | null;
   effectiveStudentPct: number;
   effectiveCutPct: number | null;
+  rawCutPct: number | null;
+  singleYrMargin: number;
+  skewFlag: boolean;
+  skewNote?: string;
   weightedStudentPct: number;
   baseStudentPct: number;
   subjectDelta: number;
@@ -629,12 +633,87 @@ export interface JeongsiPrecisionResult {
 }
 
 /**
- * 정시 대학별 맞춤 환산·판정 엔진:
- * 1) 과목별(국·수·탐) 반영비율 가중 백분위 vs 과목별 입결 가중 컷
- * 2) 대학별 영어 등급 감점 차등
- * 3) 표준점수(+변표) 대학 vs 백분위 대학 난이도 유불리
- * 4) 2028 정시 학생부 반영(susiPct2028) 보수 보정
- * 5) 상위권 비선형 밀집도 임계값 적용
+ * 표준정규분포 역누적분포함수 (Acklam 근사, 정밀도 < 1.15e-9)
+ * 수능 백분위(0~100)를 표준점수 근사 z-score 공간으로 비선형 변환
+ */
+export function pctToStdZ(pct: number): number {
+  const p = Math.max(0.005, Math.min(0.9965, pct / 100));
+  const a1 = -3.969683028665376e1;
+  const a2 = 2.209460984245205e2;
+  const a3 = -2.759285104469687e2;
+  const a4 = 1.38357751867269e2;
+  const a5 = -3.066479806614716e1;
+  const a6 = 2.506628277459239;
+
+  const b1 = -5.447609879822406e1;
+  const b2 = 1.615858368580409e2;
+  const b3 = -1.556989798598866e2;
+  const b4 = 6.680131188771972e1;
+  const b5 = -1.328068155288572e1;
+
+  const c1 = -7.784894002430293e-3;
+  const c2 = -3.223964580411365e-1;
+  const c3 = -2.400758277161838;
+  const c4 = -2.549732539343734;
+  const c5 = 4.374664141464968;
+  const c6 = 2.938163982698783;
+
+  const d1 = 7.784695709041462e-3;
+  const d2 = 3.224671290700398e-1;
+  const d3 = 2.445134137142996;
+  const d4 = 3.754408661907416;
+
+  const pLow = 0.02425;
+  const pHigh = 1 - pLow;
+  let q: number;
+  if (p < pLow) {
+    q = Math.sqrt(-2 * Math.log(p));
+    return (
+      (((((c1 * q + c2) * q + c3) * q + c4) * q + c5) * q + c6) /
+      ((((d1 * q + d2) * q + d3) * q + d4) * q + 1)
+    );
+  }
+  if (p <= pHigh) {
+    q = p - 0.5;
+    const r = q * q;
+    return (
+      ((((((a1 * r + a2) * r + a3) * r + a4) * r + a5) * r + a6) * q) /
+      (((((b1 * r + b2) * r + b3) * r + b4) * r + b5) * r + 1)
+    );
+  }
+  q = Math.sqrt(-2 * Math.log(1 - p));
+  return -(
+    (((((c1 * q + c2) * q + c3) * q + c4) * q + c5) * q + c6) /
+    ((((d1 * q + d2) * q + d3) * q + d4) * q + 1)
+  );
+}
+
+/**
+ * 표준정규분포 누적분포함수 (Abramowitz & Stegun 7.1.26)
+ * 표준점수 근사 z-score를 등가 백분위(0.5~99.8)로 역변환
+ */
+export function stdZToPct(z: number): number {
+  const sign = z < 0 ? -1 : 1;
+  const x = Math.abs(z) / Math.SQRT2;
+  const t = 1 / (1 + 0.3275911 * x);
+  const a1 = 0.254829592;
+  const a2 = -0.284496736;
+  const a3 = 1.421413741;
+  const a4 = -1.453152027;
+  const a5 = 1.061405429;
+  const erf = 1 - (((((a5 * t + a4) * t + a3) * t + a2) * t + a1) * t) * Math.exp(-x * x);
+  const cdf = 0.5 * (1 + sign * erf);
+  return Math.max(0.5, Math.min(99.8, cdf * 100));
+}
+
+/**
+ * 정시 대학별 맞춤 환산·판정 엔진 (현실 보수형 v2):
+ * 1) 표준점수 대학은 정규분포 분위수(z-score) 공간에서 과목 반영비율 비선형 가중 환산
+ * 2) 어디가 70%컷 단일 표본 착시 보정 실효 컷(adjCut) + 단일연도 보수 마진(+0.4p) 적용
+ * 3) 대학별 영어 등급 감점 차등
+ * 4) 표준점수(+변표) 대학 vs 백분위 대학 난이도 유불리
+ * 5) 2028 정시 학생부 반영(susiPct2028) 보수 보정
+ * 6) 최상위권 현실 보수 임계값 적용 (70%컷 동점 → 소신, +0.3p 이상 → 적정)
  */
 export function evaluateJeongsiPrecision(
   row: JeongsiSimRow,
@@ -650,6 +729,9 @@ export function evaluateJeongsiPrecision(
       diffPct: null,
       effectiveStudentPct: baseStudentPct,
       effectiveCutPct: null,
+      rawCutPct: null,
+      singleYrMargin: 0,
+      skewFlag: false,
       weightedStudentPct: baseStudentPct,
       baseStudentPct,
       subjectDelta: 0,
@@ -663,6 +745,10 @@ export function evaluateJeongsiPrecision(
   }
 
   const w = row.weights ?? { kor: 0.333, math: 0.333, tam: 0.334, label: '국33·수33·탐33' };
+  const metric = row.metric ?? '표준점수+변표';
+  const isStdUniv = metric === '표준점수+변표' || metric === '표준점수';
+  const isPctUniv = metric === '백분위';
+
   const isDetailed =
     profile.jeongsiInputMode === 'detailed' &&
     profile.korPct !== null &&
@@ -670,23 +756,32 @@ export function evaluateJeongsiPrecision(
     profile.tamPct !== null;
 
   let weightedStudentPct = baseStudentPct;
-  let effectiveCutPct = row.avg;
   if (isDetailed) {
-    weightedStudentPct =
-      w.kor * profile.korPct! + w.math * profile.mathPct! + w.tam * profile.tamPct!;
-    if (row.kAvg && row.mAvg && row.tAvg) {
-      // Blend subject-weighted cut (60%) with reported 3yr avg (40%) to stay faithful to reported 70% cut
-      const subjCut = w.kor * row.kAvg + w.math * row.mAvg + w.tam * row.tAvg;
-      effectiveCutPct = row.avg * 0.65 + subjCut * 0.35;
+    if (isStdUniv) {
+      const zStu =
+        w.kor * pctToStdZ(profile.korPct!) +
+        w.math * pctToStdZ(profile.mathPct!) +
+        w.tam * pctToStdZ(profile.tamPct!);
+      weightedStudentPct = stdZToPct(zStu);
+    } else {
+      weightedStudentPct =
+        w.kor * profile.korPct! + w.math * profile.mathPct! + w.tam * profile.tamPct!;
     }
   }
   const subjectDelta = Math.round((weightedStudentPct - baseStudentPct) * 10) / 10;
+
+  // 실효 컷: 표점 비선형 환산 및 50%컷 교차검증이 반영된 adjCut 우선 + 단일연도 보수 마진(+0.4p)
+  const rawCutPct = Math.round(row.avg * 100) / 100;
+  const baseAdjCut = row.adjCut !== undefined && row.adjCut !== null ? row.adjCut : row.avg;
+  const singleYrMargin = row.yrCnt === 1 ? 0.4 : 0;
+  const effectiveCutPct = Math.min(99.8, baseAdjCut + singleYrMargin);
+  const skewFlag = Boolean(row.skewFlag);
 
   // English grade penalty delta relative to expected tier of this department
   const engPen = row.engPen ?? [0, 0.6, 1.6, 3.2, 5.0];
   const expectedEng = Math.max(
     1,
-    Math.min(4, Math.round(row.eAvg ?? (row.avg >= 93 ? 1 : row.avg >= 84 ? 2 : 3)))
+    Math.min(4, Math.round(row.eAvg ?? (effectiveCutPct >= 93 ? 1 : effectiveCutPct >= 84 ? 2 : 3)))
   );
   const stuEngIdx = Math.max(1, Math.min(5, Math.round(profile.engGrade || 2))) - 1;
   const expEngIdx = expectedEng - 1;
@@ -694,9 +789,6 @@ export function evaluateJeongsiPrecision(
   const engDelta = Math.round(Math.max(-3.5, Math.min(0.4, rawEngDelta)) * 100) / 100;
 
   // Score metric (표점+변표 vs 백분위) leverage
-  const metric = row.metric ?? '표준점수+변표';
-  const isStdUniv = metric === '표준점수+변표' || metric === '표준점수';
-  const isPctUniv = metric === '백분위';
   let metricDelta = 0;
 
   if (profile.examDiffPref === 'hard_std') {
@@ -733,6 +825,12 @@ export function evaluateJeongsiPrecision(
     badges.push({ label: `2028 학생부${susiPct2028}% 반영`, tone: 'info' });
   }
 
+  if (skewFlag) {
+    badges.push({ label: '표점·표본 보정', tone: 'warn' });
+  } else if (singleYrMargin > 0) {
+    badges.push({ label: '단일연도 보수(+0.4p)', tone: 'info' });
+  }
+
   if (subjectDelta >= 0.6) {
     badges.push({ label: `반영비율 +${subjectDelta.toFixed(1)}p 유리`, tone: 'good' });
   } else if (subjectDelta <= -0.6) {
@@ -747,16 +845,16 @@ export function evaluateJeongsiPrecision(
     100;
   const diffPct = Math.round((effectiveStudentPct - effectiveCutPct) * 100) / 100;
 
-  // Non-linear upper-tier compression thresholds
+  // 현실 보수형 판정 임계값: 70%컷은 합격자 하위 30% 선이므로 최상위권 동점(+0.0p)은 소신으로 분류
   let thresholds: { stable: number; fit: number; reach: number };
-  if (effectiveCutPct >= 96.5) {
-    thresholds = { stable: 0.8, fit: -0.3, reach: -1.2 };
-  } else if (effectiveCutPct >= 93.0) {
-    thresholds = { stable: 1.1, fit: -0.4, reach: -1.8 };
+  if (effectiveCutPct >= 95.0) {
+    thresholds = { stable: 1.3, fit: 0.3, reach: -1.0 };
+  } else if (effectiveCutPct >= 92.0) {
+    thresholds = { stable: 1.4, fit: 0.1, reach: -1.4 };
   } else if (effectiveCutPct >= 85.0) {
-    thresholds = { stable: 1.5, fit: -0.5, reach: -2.5 };
+    thresholds = { stable: 1.6, fit: -0.2, reach: -2.0 };
   } else {
-    thresholds = { stable: 1.8, fit: -0.7, reach: -3.0 };
+    thresholds = { stable: 1.8, fit: -0.5, reach: -2.5 };
   }
 
   let judgment: JeongsiJudgment;
@@ -766,6 +864,12 @@ export function evaluateJeongsiPrecision(
   else judgment = '상향';
 
   const reasonParts = [`${metric}(${w.label})`];
+  if (skewFlag && row.skewNote) {
+    reasonParts.push(row.skewNote);
+  }
+  if (singleYrMargin > 0) {
+    reasonParts.push(`단일연도 +${singleYrMargin.toFixed(1)}p`);
+  }
   if (isDetailed && Math.abs(subjectDelta) >= 0.2) {
     reasonParts.push(`가중 ${subjectDelta >= 0 ? '+' : ''}${subjectDelta.toFixed(1)}p`);
   }
@@ -781,6 +885,10 @@ export function evaluateJeongsiPrecision(
     diffPct,
     effectiveStudentPct,
     effectiveCutPct: Math.round(effectiveCutPct * 100) / 100,
+    rawCutPct,
+    singleYrMargin,
+    skewFlag,
+    skewNote: row.skewNote,
     weightedStudentPct: Math.round(weightedStudentPct * 100) / 100,
     baseStudentPct,
     subjectDelta,

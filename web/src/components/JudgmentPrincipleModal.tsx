@@ -174,7 +174,7 @@ export const JudgmentPrincipleModal: React.FC<JudgmentPrincipleModalProps> = ({
                     </td>
                     <td className="px-3 py-2.5 text-[#5F5A70]">
                       대학·계열별 <strong>국·수·탐 가중 백분위 + 영어 감점 + 표점/백분위 유불리 + 2028 정시 학생부%</strong> 반영
-                      <br />• <strong>상위권 비선형 밀집도:</strong> 96.5↑ 구간은 적정 폭 축소(-0.3~+0.8p), 85~93 구간(-0.5~+1.5p), 85↓ 구간(-0.7~+1.8p)
+                      <br />• <strong>표점 비선형 환산 · 보수 판정:</strong> 표준점수 대학은 z-score 공간 비선형 환산 + 단일연도 +0.4p 마진 적용. 95.0↑ 최상위권은 적정(+0.3~+1.3p, 70%컷 동점은 소신), 92~95(+0.1~+1.4p), 85~92(-0.2~+1.6p), 85↓(-0.5~+1.8p)
                       <br />• <strong>표점(+변표) vs 백분위:</strong> 불수능 고득점은 표점 대학이, 동점자 방어는 백분위 대학이 유리
                     </td>
                   </tr>

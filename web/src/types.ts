@@ -175,6 +175,14 @@ export interface JeongsiSimRow {
   s26?: '70' | 'off80' | null;
   basis?: '70%컷' | '70%컷+80%평균보완' | '입학처80%평균' | string;
   avg: number | null;
+  /** 표점 비선형 환산 · 과목 가중치 · 50%컷 교차검증 반영 실효 컷 */
+  adjCut?: number | null;
+  /** 50%컷 백분위 평균(교차검증용) */
+  p50Avg?: number;
+  /** 단일 표본 착시 / 과목 편차 왜곡 플래그 */
+  skewFlag?: boolean;
+  /** 표본 착시 보정 사유 요약 */
+  skewNote?: string;
   trend: string;
   q26: number | null;
   r26: number | null;

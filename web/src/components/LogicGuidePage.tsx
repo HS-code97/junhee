@@ -874,9 +874,9 @@ export const LogicGuidePage: React.FC = () => {
               </p>
             </div>
             <div className="rounded-2xl bg-[#F6F5FA] p-3 ring-1 ring-[#E8E6F0]">
-              <div className="font-extrabold text-[#1F1B2C]">④ 상위권 비선형 밀집도</div>
+              <div className="font-extrabold text-[#1F1B2C]">④ 표점 비선형 환산 · 현실 보수 임계값</div>
               <p className="mt-1 text-[11px] text-[#5F5A70]">
-                96.5↑ 최상위권은 적정 폭을 <strong>-0.3~+0.8p</strong>로 촘촘하게 좁히고, 93~96.5(-0.4~+1.1p), 85~93(-0.5~+1.5p), 85↓(-0.7~+1.8p)로 차등합니다.
+                표준점수 대학은 정규분포 분위수(z-score) 공간에서 과목별 70%컷을 비선형 환산하고 단일연도 데이터에 <strong>+0.4p 보수 마진</strong>을 적용합니다. 95.0↑ 최상위권은 적정 폭을 <strong>+0.3~+1.3p</strong>(70%컷 동점은 소신)로 보수화하고, 92~95(+0.1~+1.4p), 85~92(-0.2~+1.6p), 85↓(-0.5~+1.8p)로 차등합니다.
               </p>
             </div>
           </div>
